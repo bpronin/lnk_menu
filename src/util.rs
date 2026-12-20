@@ -2,7 +2,7 @@ use std::ffi::OsStr;
 use std::mem::zeroed;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
-use windows::Win32::Foundation::{COLORREF, RECT};
+use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush,
     DIB_RGB_COLORS, DeleteDC, DeleteObject, FillRect, GetDC, HBITMAP, HGDIOBJ, ReleaseDC,
@@ -10,8 +10,12 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-use windows::Win32::UI::Shell::{SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGetFileInfoW};
-use windows::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, DestroyIcon, HICON, ICONINFO};
+use windows::Win32::UI::Shell::{
+    SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGetFileInfoW, ShellExecuteW,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateIconIndirect, DestroyIcon, HICON, ICONINFO, SW_SHOWNORMAL,
+};
 use windows::core::{PCSTR, PCWSTR, w};
 
 pub fn to_w_string(s: &str) -> Vec<u16> {
@@ -24,15 +28,15 @@ pub fn to_w_string(s: &str) -> Vec<u16> {
 /// Включает поддержку темной темы для стандартных Win32 контекстных меню в Windows 10/11
 pub fn enable_dark_mode_for_menus() {
     unsafe {
-        if let Ok(uxtheme) = LoadLibraryW(w!("uxtheme.dll")) {
+        if let Ok(ux_theme) = LoadLibraryW(w!("uxtheme.dll")) {
             // Ординал 135 — SetPreferredAppMode(AllowDark = 1)
-            if let Some(proc) = GetProcAddress(uxtheme, PCSTR(135 as *const u8)) {
+            if let Some(proc) = GetProcAddress(ux_theme, PCSTR(135 as *const u8)) {
                 let set_preferred_app_mode: extern "system" fn(i32) -> i32 =
                     std::mem::transmute(proc);
                 set_preferred_app_mode(1);
             }
             // Ординал 136 — FlushMenuThemes()
-            if let Some(proc) = GetProcAddress(uxtheme, PCSTR(136 as *const u8)) {
+            if let Some(proc) = GetProcAddress(ux_theme, PCSTR(136 as *const u8)) {
                 let flush_menu_themes: extern "system" fn() = std::mem::transmute(proc);
                 flush_menu_themes();
             }
@@ -74,6 +78,7 @@ pub fn create_hamburger_icon(is_light_taskbar: bool) -> HICON {
         let hdc = GetDC(None);
         let hbm_color =
             CreateDIBSection(Some(hdc), &bmi, DIB_RGB_COLORS, &mut bits, None, 0).unwrap();
+
         let hbm_mask = CreateDIBSection(
             Some(hdc),
             &bmi,
@@ -83,6 +88,7 @@ pub fn create_hamburger_icon(is_light_taskbar: bool) -> HICON {
             0,
         )
         .unwrap();
+
         ReleaseDC(None, hdc);
 
         if !bits.is_null() {
@@ -135,10 +141,10 @@ pub fn create_hamburger_icon(is_light_taskbar: bool) -> HICON {
             hbmColor: hbm_color,
         };
 
-        let hicon = CreateIconIndirect(&icon_info).unwrap_or_default();
+        let h_icon = CreateIconIndirect(&icon_info).unwrap_or_default();
         let _ = DeleteObject(HGDIOBJ(hbm_color.0));
         let _ = DeleteObject(HGDIOBJ(hbm_mask.0));
-        hicon
+        h_icon
     }
 }
 
@@ -205,5 +211,32 @@ pub fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
         let _ = DestroyIcon(shfi.hIcon);
 
         Some(hbm)
+    }
+}
+
+pub fn shell_open(h_wnd: HWND, path: &str) {
+    let wide_path = to_w_string(path);
+    unsafe {
+        ShellExecuteW(
+            Some(h_wnd),
+            w!("open"),
+            PCWSTR(wide_path.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        );
+    }
+}
+
+pub fn shell_explore(h_wnd: HWND, root_path: &String) {
+    unsafe {
+        ShellExecuteW(
+            Some(h_wnd),
+            w!("explore"),
+            PCWSTR(to_w_string(root_path).as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        );
     }
 }
