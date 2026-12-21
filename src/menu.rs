@@ -15,6 +15,20 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCSTR, PCWSTR, w};
 
+#[derive(Default)]
+struct MenuState {
+    shortcut_commands: HashMap<u32, PathBuf>,
+    icon_bitmaps: Vec<HBITMAP>,
+}
+
+impl Drop for MenuState {
+    fn drop(&mut self) {
+        for bitmap in self.icon_bitmaps.drain(..) {
+            unsafe { DeleteObject(HGDIOBJ(bitmap.0)).unwrap() };
+        }
+    }
+}
+
 /// Включает поддержку темной темы для стандартных Win32 контекстных меню в Windows 10/11
 pub(crate) fn enable_dark_mode_for_menus() {
     unsafe {
@@ -35,45 +49,38 @@ pub(crate) fn enable_dark_mode_for_menus() {
 }
 
 pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_path: &Path, show_icons: bool) {
-    let mut shortcut_commands = HashMap::new();
-    let mut icon_bitmaps = Vec::new();
+    let mut state = MenuState::default();
 
     let menu = build_shortcuts_menu(
         shortcuts_path,
         show_icons,
-        &mut shortcut_commands,
-        &mut icon_bitmaps,
+        &mut state
     );
 
     let selected_id = show_menu(menu, window);
 
     if selected_id == ID_MENU_EXIT {
         unsafe { PostQuitMessage(0) };
-    } else if let Some(command) = shortcut_commands.get(&selected_id) {
+    } else if let Some(command) = state.shortcut_commands.get(&selected_id) {
         shell_execute(window, "open", command);
     }
 
     destroy_menu(menu);
-    for bitmap in icon_bitmaps {
-        unsafe { DeleteObject(HGDIOBJ(bitmap.0)).unwrap() };
-    }
 }
 
 fn build_shortcuts_menu(
     shortcuts_path: &Path,
     show_icons: bool,
-    mut shortcut_commands: &mut HashMap<u32, PathBuf>,
-    mut icon_bitmaps: &mut Vec<HBITMAP>,
+    mut menu_state: &mut MenuState,
 ) -> HMENU {
     let menu = create_menu();
     let mut next_item_id = ID_MENU_SHORTCUT_START;
     let items_added = populate_menu(
         shortcuts_path,
         menu,
-        &mut next_item_id,
-        &mut shortcut_commands,
-        &mut icon_bitmaps,
         show_icons,
+        &mut next_item_id,
+        &mut menu_state,
     );
     if items_added > 0 {
         add_separator(menu);
@@ -87,10 +94,9 @@ fn build_shortcuts_menu(
 fn populate_menu(
     dir: &Path,
     menu: HMENU,
-    next_id: &mut u32,
-    commands: &mut HashMap<u32, PathBuf>,
-    bitmaps: &mut Vec<HBITMAP>,
     show_icons: bool,
+    next_id: &mut u32,
+    menu_state: &mut MenuState,
 ) -> usize {
     let Ok(entries) = fs::read_dir(dir) else {
         return 0;
@@ -120,7 +126,7 @@ fn populate_menu(
     for sub_dir in sub_dirs {
         let title = sub_dir.file_name().unwrap_or_default().to_string_lossy();
         let sub_menu = create_menu();
-        if populate_menu(&sub_dir, sub_menu, next_id, commands, bitmaps, show_icons) > 0 {
+        if populate_menu(&sub_dir, sub_menu, show_icons, next_id, menu_state) > 0 {
             add_sub_menu(menu, sub_menu, &title);
             items_added += 1;
         } else {
@@ -136,17 +142,17 @@ fn populate_menu(
 
         add_menu_item(menu, current_id, &title);
 
-        commands.insert(current_id, lnk.clone());
+        menu_state.shortcut_commands.insert(current_id, lnk.clone());
         items_added += 1;
 
         if show_icons {
             if let Some(bitmap) = get_shortcut_bitmap(&lnk) {
                 set_menu_item_icon(menu, current_id, bitmap);
-                bitmaps.push(bitmap);
+                menu_state.icon_bitmaps.push(bitmap);
             }
         }
     }
-    
+
     items_added
 }
 
@@ -187,7 +193,7 @@ fn show_menu(menu: HMENU, window: HWND) -> u32 {
             window,
             None,
         )
-            .0 as u32
+        .0 as u32
     }
 }
 
