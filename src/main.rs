@@ -4,7 +4,7 @@ use crate::util::{create_dir_recursively, shell_execute};
 use menu::enable_dark_mode_for_menus;
 use settings::{AppSettings};
 use std::mem::zeroed;
-use tray::{create_tray_icon, on_destroy_window, replace_tray_icon};
+use tray::{create_tray_icon, destroy_tray_icon, replace_tray_icon};
 use util::{create_hamburger_icon, is_windows_taskbar_light};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
@@ -126,7 +126,7 @@ extern "system" fn wnd_proc(window: HWND, msg: u32, w_param: WPARAM, l_param: LP
                 LRESULT(0)
             }
             WM_DESTROY => {
-                on_destroy_window(window, state.app_icon);
+                destroy_tray_icon(window, state.app_icon);
                 PostQuitMessage(0);
                 LRESULT(0)
             }
@@ -141,7 +141,7 @@ fn main() {
 
     enable_dark_mode_for_menus();
 
-    let settings = AppSettings::load();
+    let settings = AppSettings::load_or_default();
 
     create_dir_recursively(&settings.shortcuts_root_path);
 

@@ -41,7 +41,7 @@ pub(crate) fn replace_tray_icon(window: HWND, old_icon: HICON, new_icon: HICON) 
     }
 }
 
-pub(crate) fn on_destroy_window(window: HWND, icon: HICON) {
+pub(crate) fn destroy_tray_icon(window: HWND, icon: HICON) {
     let mut nid: NOTIFYICONDATAW = unsafe { zeroed() };
 
     nid.cbSize = size_of::<NOTIFYICONDATAW>() as u32;

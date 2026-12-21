@@ -1,37 +1,74 @@
 use serde::{Deserialize, Serialize};
+use std::env;
+use std::fmt;
 use std::fs;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 
-const SETTINGS_PATH: &str = "settings.json";
+const SETTINGS_FILE_NAME: &str = "settings.json";
+const DEFAULT_SHORTCUTS_DIR: &str = "menu_data";
+
+#[derive(Debug)]
+pub(crate) enum SettingsError {
+    Io(io::Error),
+    Serde(serde_json::Error),
+}
+
+impl fmt::Display for SettingsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(e) => write!(f, "settings I/O error: {e}"),
+            Self::Serde(e) => write!(f, "settings JSON error: {e}"),
+        }
+    }
+}
+
+impl From<io::Error> for SettingsError {
+    fn from(value: io::Error) -> Self {
+        Self::Io(value)
+    }
+}
+
+impl From<serde_json::Error> for SettingsError {
+    fn from(value: serde_json::Error) -> Self {
+        Self::Serde(value)
+    }
+}
 
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct AppSettings {
-    pub(crate) shortcuts_root_path: String,
+    #[serde(default)]
+    pub(crate) shortcuts_root_path: PathBuf,
+    #[serde(default)]
     pub(crate) show_shortcut_icons: bool,
-}
-
-impl AppSettings {
-    pub(crate) fn load() -> Self {
-        let path = PathBuf::from(SETTINGS_PATH);
-        if let Ok(content) = fs::read_to_string(&path) {
-            if let Ok(parsed) = serde_json::from_str::<AppSettings>(&content) {
-                return parsed;
-            }
-        }
-
-        let me = Self::default();
-        if let Ok(json) = serde_json::to_string_pretty(&me) {
-            let _ = fs::write(&path, json);
-        }
-        me
-    }
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            shortcuts_root_path: r"menu_data".to_string(),
+            shortcuts_root_path: PathBuf::from(DEFAULT_SHORTCUTS_DIR),
             show_shortcut_icons: false,
         }
+    }
+}
+
+impl AppSettings {
+    pub(crate) fn load_or_default() -> Self {
+        Self::load().unwrap_or_else(|_| {
+            let settings = Self::default();
+            let _ = settings.save();
+            settings
+        })
+    }
+
+    pub(crate) fn load() -> Result<Self, SettingsError> {
+        let content = fs::read_to_string(SETTINGS_FILE_NAME)?;
+        Ok(serde_json::from_str(&content)?)
+    }
+
+    pub(crate) fn save(&self) -> Result<(), SettingsError> {
+        let json = serde_json::to_string_pretty(self)?;
+        fs::write(SETTINGS_FILE_NAME, json)?;
+        Ok(())
     }
 }

@@ -31,17 +31,25 @@ pub(crate) fn create_dir_recursively<P: AsRef<Path>>(path: P) {
     let _ = create_dir_all(path);
 }
 
-pub(crate) fn shell_execute(window: HWND, command: &str, params: &str) {
+pub(crate) fn shell_execute(window: HWND, command: &str, file: impl AsRef<Path>) {
+    let file = to_w_path(file.as_ref());
     unsafe {
         ShellExecuteW(
             Some(window),
             PCWSTR(to_w_str(command).as_ptr()),
-            PCWSTR(to_w_str(params).as_ptr()),
+            PCWSTR(file.as_ptr()),
             PCWSTR::null(),
             PCWSTR::null(),
             SW_SHOWNORMAL,
         );
     }
+}
+
+fn to_w_path(path: &Path) -> Vec<u16> {
+    path.as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
 }
 
 /// Проверяет, включена ли светлая тема панели задач Windows 11

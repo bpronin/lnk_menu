@@ -29,7 +29,7 @@ pub(crate) fn enable_dark_mode_for_menus() {
     }
 }
 
-pub(crate) fn create_shortcuts_menu(window: HWND, root_path: &str, show_icons:bool) {
+pub(crate) fn create_shortcuts_menu(window: HWND, root_path: &Path, show_icons: bool) {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else {
             return;
@@ -47,7 +47,7 @@ pub(crate) fn create_shortcuts_menu(window: HWND, root_path: &str, show_icons:bo
         let mut id_to_path = HashMap::new();
         let mut bitmaps_to_free = Vec::new();
         let count = build_menu_from_dir(
-            Path::new(&root_path),
+            root_path,
             menu,
             &mut next_id,
             &mut id_to_path,
@@ -81,9 +81,7 @@ pub(crate) fn create_shortcuts_menu(window: HWND, root_path: &str, show_icons:bo
         if selected_id == ID_MENU_EXIT {
             PostQuitMessage(0);
         } else if let Some(shortcut_path) = id_to_path.get(&selected_id) {
-            if let Some(path_str) = shortcut_path.to_str() {
-                shell_execute(window, "open", path_str);
-            }
+            shell_execute(window, "open", shortcut_path);
         }
 
         // Освобождаем меню и все созданные битмапы иконок
