@@ -71,3 +71,10 @@ impl AppSettings {
         Ok(())
     }
 }
+
+// fn get_settings_path() -> PathBuf {
+//     std::env::current_exe()
+//         .ok()
+//         .and_then(|p| p.parent().map(|dir| dir.join("settings.json")))
+//         .unwrap_or_else(|| PathBuf::from("settings.json"))
+// }

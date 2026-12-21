@@ -2,7 +2,7 @@
 
 use crate::util::{create_dir_recursively, shell_execute};
 use menu::enable_dark_mode_for_menus;
-use settings::{AppSettings};
+use settings::AppSettings;
 use std::mem::zeroed;
 use tray::{create_tray_icon, destroy_tray_icon, replace_tray_icon};
 use util::{create_hamburger_icon, is_windows_taskbar_light};
@@ -22,9 +22,6 @@ mod tray;
 mod util;
 
 const WM_TRAY_ICON: u32 = WM_APP + 1;
-const ID_TRAY_ICON: u32 = 1001;
-const ID_MENU_EXIT: u32 = 2000;
-const ID_MENU_SHORTCUT_START: u32 = 3000;
 
 struct AppState {
     settings: AppSettings,
@@ -86,7 +83,7 @@ fn run_app(state: AppState) {
         )
         .unwrap();
 
-        create_tray_icon(window, state.app_icon);
+        create_tray_icon(window, state.app_icon, "Меню ярлыков");
 
         SetWindowLongPtrW(
             window,

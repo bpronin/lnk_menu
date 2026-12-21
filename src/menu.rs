@@ -1,5 +1,5 @@
+use crate::util;
 use crate::util::{shell_execute, to_w_str};
-use crate::{ID_MENU_EXIT, ID_MENU_SHORTCUT_START, util};
 use std::collections::HashMap;
 use std::fs;
 use std::mem::zeroed;
@@ -9,11 +9,15 @@ use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::{DeleteObject, HBITMAP, HGDIOBJ};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, HMENU, MENUITEMINFOW, MF_POPUP,
-    MF_SEPARATOR, MF_STRING, MIIM_BITMAP, PostQuitMessage, SetForegroundWindow, SetMenuItemInfoW,
+    AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, HMENU, MENUINFO, MENUITEMINFOW,
+    MF_POPUP, MF_SEPARATOR, MF_STRING, MFS_DISABLED, MFS_ENABLED, MIIM_BITMAP, MIIM_STATE,
+    MIM_STYLE, MNS_CHECKORBMP, PostQuitMessage, SetForegroundWindow, SetMenuInfo, SetMenuItemInfoW,
     TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD, TrackPopupMenuEx,
 };
 use windows::core::{PCSTR, PCWSTR, w};
+
+const ID_MENU_EXIT: u32 = 2000;
+const ID_MENU_SHORTCUT_START: u32 = 3000;
 
 #[derive(Default)]
 struct MenuState {
@@ -51,11 +55,7 @@ pub(crate) fn enable_dark_mode_for_menus() {
 pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_path: &Path, show_icons: bool) {
     let mut state = MenuState::default();
 
-    let menu = build_shortcuts_menu(
-        shortcuts_path,
-        show_icons,
-        &mut state
-    );
+    let menu = create_shortcuts_menu(shortcuts_path, show_icons, &mut state);
 
     let selected_id = show_menu(menu, window);
 
@@ -68,37 +68,37 @@ pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_path: &Path, show_icon
     destroy_menu(menu);
 }
 
-fn build_shortcuts_menu(
+fn create_shortcuts_menu(
     shortcuts_path: &Path,
     show_icons: bool,
     mut menu_state: &mut MenuState,
 ) -> HMENU {
     let menu = create_menu();
     let mut next_item_id = ID_MENU_SHORTCUT_START;
-    let items_added = populate_menu(
-        shortcuts_path,
+    let items_added = populate_shortcuts_menu(
         menu,
+        shortcuts_path,
         show_icons,
-        &mut next_item_id,
         &mut menu_state,
+        &mut next_item_id,
     );
     if items_added > 0 {
-        add_separator(menu);
+        add_menu_separator(menu);
     }
-    add_menu_item(menu, ID_MENU_EXIT, "Exit");
+    add_menu_item(menu, ID_MENU_EXIT, "Exit", false);
 
     menu
 }
 
 /// Рекурсивно строит HMENU из каталогов и файлов *.lnk
-fn populate_menu(
-    dir: &Path,
+fn populate_shortcuts_menu(
     menu: HMENU,
+    shortcuts_path: &Path,
     show_icons: bool,
-    next_id: &mut u32,
     menu_state: &mut MenuState,
+    next_id: &mut u32,
 ) -> usize {
-    let Ok(entries) = fs::read_dir(dir) else {
+    let Ok(entries) = fs::read_dir(shortcuts_path) else {
         return 0;
     };
 
@@ -122,25 +122,31 @@ fn populate_menu(
     sub_dirs.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
     lnk_files.sort_by(|a, b| a.file_stem().cmp(&b.file_stem()));
 
-    /* 1. Сначала подпапки */
+    /* Folders first */
     for sub_dir in sub_dirs {
-        let title = sub_dir.file_name().unwrap_or_default().to_string_lossy();
         let sub_menu = create_menu();
-        if populate_menu(&sub_dir, sub_menu, show_icons, next_id, menu_state) > 0 {
-            add_sub_menu(menu, sub_menu, &title);
-            items_added += 1;
+        let sub_item_id = sub_menu.0 as u32;
+        let title = sub_dir.file_name().unwrap_or_default().to_string_lossy();
+
+        if populate_shortcuts_menu(sub_menu, &sub_dir, show_icons, menu_state, next_id) > 0 {
+            add_menu_item(menu, sub_item_id, &title, true);
         } else {
             destroy_menu(sub_menu);
+            add_menu_item(menu, sub_item_id, &title, false);
+            set_menu_item_enabled(menu, sub_item_id, false);
         }
+
+        items_added += 1;
     }
 
-    /* 2. Затем ярлыки *.lnk */
+    /* Then *.lnk shortcuts */
     for lnk in lnk_files {
         let title = lnk.file_stem().unwrap_or_default().to_string_lossy();
+
         let current_id = *next_id;
         *next_id += 1;
 
-        add_menu_item(menu, current_id, &title);
+        add_menu_item(menu, current_id, &title, false);
 
         menu_state.shortcut_commands.insert(current_id, lnk.clone());
         items_added += 1;
@@ -160,14 +166,14 @@ fn create_menu() -> HMENU {
     unsafe {
         let handle = CreatePopupMenu().unwrap();
 
-        // /* Убираем лишний отступ под чекбоксы в меню, оставляя место только под иконки */
-        // let mut mi: MENUINFO = zeroed();
-        //
-        // mi.cbSize = size_of::<MENUINFO>() as u32;
-        // mi.fMask = MIM_STYLE;
-        // mi.dwStyle = MNS_CHECKORBMP;
-        //
-        // SetMenuInfo(handle, &mi).unwrap();
+        /* Убираем лишний отступ под чекбоксы в меню, оставляя место только под иконки */
+        let mut mi: MENUINFO = zeroed();
+
+        mi.cbSize = size_of::<MENUINFO>() as u32;
+        mi.fMask = MIM_STYLE;
+        mi.dwStyle = MNS_CHECKORBMP;
+
+        SetMenuInfo(handle, &mi).unwrap();
 
         handle
     }
@@ -197,32 +203,20 @@ fn show_menu(menu: HMENU, window: HWND) -> u32 {
     }
 }
 
-fn add_menu_item(menu: HMENU, item_id: u32, title: &str) {
+fn add_menu_item(menu: HMENU, item_id: u32, title: &str, is_menu: bool) {
     unsafe {
         AppendMenuW(
             menu,
-            MF_STRING,
+            if is_menu { MF_POPUP } else {MF_STRING},
             item_id as usize,
             PCWSTR(to_w_str(title).as_ptr()),
         )
     }
-    .unwrap()
-}
-
-fn add_separator(menu: HMENU) {
-    unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()) }.unwrap();
-}
-
-fn add_sub_menu(menu: HMENU, sub_menu: HMENU, title: &str) {
-    unsafe {
-        AppendMenuW(
-            menu,
-            MF_POPUP,
-            sub_menu.0 as usize,
-            PCWSTR(to_w_str(&title).as_ptr()),
-        )
-    }
     .unwrap();
+}
+
+fn add_menu_separator(menu: HMENU) {
+    unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()) }.unwrap();
 }
 
 fn set_menu_item_icon(menu: HMENU, item_id: u32, bitmap: HBITMAP) {
@@ -231,6 +225,16 @@ fn set_menu_item_icon(menu: HMENU, item_id: u32, bitmap: HBITMAP) {
     mii.cbSize = size_of::<MENUITEMINFOW>() as u32;
     mii.fMask = MIIM_BITMAP;
     mii.hbmpItem = bitmap;
+
+    unsafe { SetMenuItemInfoW(menu, item_id, false, &mii) }.unwrap()
+}
+
+fn set_menu_item_enabled(menu: HMENU, item_id: u32, enabled: bool) {
+    let mut mii: MENUITEMINFOW = unsafe { zeroed() };
+
+    mii.cbSize = size_of::<MENUITEMINFOW>() as u32;
+    mii.fMask = MIIM_STATE;
+    mii.fState = if enabled { MFS_ENABLED } else { MFS_DISABLED };
 
     unsafe { SetMenuItemInfoW(menu, item_id, false, &mii) }.unwrap()
 }

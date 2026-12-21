@@ -1,4 +1,4 @@
-use crate::{ID_TRAY_ICON, WM_TRAY_ICON, util};
+use crate::{WM_TRAY_ICON, util};
 use std::mem::zeroed;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Shell::{
@@ -6,8 +6,11 @@ use windows::Win32::UI::Shell::{
     Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
+use util::to_w_str;
 
-pub(crate) fn create_tray_icon(window: HWND, icon: HICON) {
+const ID_TRAY_ICON: u32 = 1001;
+
+pub(crate) fn create_tray_icon(window: HWND, icon: HICON, tip: &str) {
     let mut nid: NOTIFYICONDATAW = unsafe { zeroed() };
 
     nid.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
@@ -17,13 +20,11 @@ pub(crate) fn create_tray_icon(window: HWND, icon: HICON) {
     nid.uCallbackMessage = WM_TRAY_ICON;
     nid.hIcon = icon;
 
-    let tip = util::to_w_str("Меню ярлыков (ЛКМ — открыть папку)");
-    let len = tip.len().min(nid.szTip.len());
-    nid.szTip[..len].copy_from_slice(&tip[..len]);
+    let t_text = to_w_str(tip);
+    let t_len = t_text.len().min(nid.szTip.len());
+    nid.szTip[..t_len].copy_from_slice(&t_text[..t_len]);
 
-    unsafe {
-        let _ = Shell_NotifyIconW(NIM_ADD, &nid);
-    }
+    unsafe { Shell_NotifyIconW(NIM_ADD, &nid) }.unwrap();
 }
 
 pub(crate) fn replace_tray_icon(window: HWND, old_icon: HICON, new_icon: HICON) {
@@ -36,8 +37,8 @@ pub(crate) fn replace_tray_icon(window: HWND, old_icon: HICON, new_icon: HICON) 
     nid.hIcon = new_icon;
 
     unsafe {
-        let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
-        let _ = DestroyIcon(old_icon);
+        Shell_NotifyIconW(NIM_MODIFY, &nid).unwrap();
+        DestroyIcon(old_icon).unwrap();
     }
 }
 
@@ -49,7 +50,7 @@ pub(crate) fn destroy_tray_icon(window: HWND, icon: HICON) {
     nid.uID = ID_TRAY_ICON;
 
     unsafe {
-        let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
-        let _ = DestroyIcon(icon);
+        Shell_NotifyIconW(NIM_DELETE, &nid).unwrap();
+        DestroyIcon(icon).unwrap();
     }
 }
