@@ -1,4 +1,5 @@
 use std::ffi::OsStr;
+use std::fs::create_dir_all;
 use std::mem::zeroed;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
@@ -17,16 +18,34 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateIconIndirect, DestroyIcon, HICON, ICONINFO, SW_SHOWNORMAL,
 };
 use windows::core::{PCSTR, PCWSTR, w};
+use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
 
-pub fn to_w_string(s: &str) -> Vec<u16> {
+pub(crate) fn to_w_str(s: &str) -> Vec<u16> {
     OsStr::new(s)
         .encode_wide()
         .chain(std::iter::once(0))
         .collect()
 }
 
+pub(crate) fn create_dir_recursively<P: AsRef<Path>>(path: P) {
+    let _ = create_dir_all(path);
+}
+
+pub(crate) fn shell_execute(window: HWND, command: &str, params: &str) {
+    unsafe {
+        ShellExecuteW(
+            Some(window),
+            PCWSTR(to_w_str(command).as_ptr()),
+            PCWSTR(to_w_str(params).as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        );
+    }
+}
+
 /// Включает поддержку темной темы для стандартных Win32 контекстных меню в Windows 10/11
-pub fn enable_dark_mode_for_menus() {
+pub(crate) fn enable_dark_mode_for_menus() {
     unsafe {
         if let Ok(ux_theme) = LoadLibraryW(w!("uxtheme.dll")) {
             // Ординал 135 — SetPreferredAppMode(AllowDark = 1)
@@ -45,7 +64,7 @@ pub fn enable_dark_mode_for_menus() {
 }
 
 /// Проверяет, включена ли светлая тема панели задач Windows 11
-pub fn is_windows_taskbar_light() -> bool {
+pub(crate) fn is_windows_taskbar_light() -> bool {
     let mut data: u32 = 0;
     let mut size: u32 = size_of::<u32>() as u32;
     let status = unsafe {
@@ -63,7 +82,7 @@ pub fn is_windows_taskbar_light() -> bool {
 }
 
 /// Программно рисует 32x32 монохромную иконку "гамбургер" с прозрачным фоном
-pub fn create_hamburger_icon(is_light_taskbar: bool) -> HICON {
+pub(crate) fn create_hamburger_icon(is_light_taskbar: bool) -> HICON {
     unsafe {
         const SIZE: i32 = 32;
         let mut bmi: BITMAPINFO = zeroed();
@@ -141,22 +160,22 @@ pub fn create_hamburger_icon(is_light_taskbar: bool) -> HICON {
             hbmColor: hbm_color,
         };
 
-        let h_icon = CreateIconIndirect(&icon_info).unwrap_or_default();
+        let icon = CreateIconIndirect(&icon_info).unwrap_or_default();
         let _ = DeleteObject(HGDIOBJ(hbm_color.0));
         let _ = DeleteObject(HGDIOBJ(hbm_mask.0));
-        h_icon
+        icon
     }
 }
 
 /// Извлекает 16x16 иконку ярлыка и конвертирует её в HBITMAP с прозрачностью для меню Win32
-pub fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
+pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
     unsafe {
-        let wide_path = to_w_string(path.to_str()?);
         let mut shfi: SHFILEINFOW = zeroed();
 
+        let s = path.to_str()?;
         let res = SHGetFileInfoW(
-            PCWSTR(wide_path.as_ptr()),
-            windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL,
+            PCWSTR(to_w_str(s).as_ptr()),
+            FILE_ATTRIBUTE_NORMAL,
             Some(&mut shfi),
             size_of::<SHFILEINFOW>() as u32,
             SHGFI_ICON | SHGFI_SMALLICON,
@@ -211,32 +230,5 @@ pub fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
         let _ = DestroyIcon(shfi.hIcon);
 
         Some(hbm)
-    }
-}
-
-pub fn shell_open(h_wnd: HWND, path: &str) {
-    let wide_path = to_w_string(path);
-    unsafe {
-        ShellExecuteW(
-            Some(h_wnd),
-            w!("open"),
-            PCWSTR(wide_path.as_ptr()),
-            PCWSTR::null(),
-            PCWSTR::null(),
-            SW_SHOWNORMAL,
-        );
-    }
-}
-
-pub fn shell_explore(h_wnd: HWND, root_path: &String) {
-    unsafe {
-        ShellExecuteW(
-            Some(h_wnd),
-            w!("explore"),
-            PCWSTR(to_w_string(root_path).as_ptr()),
-            PCWSTR::null(),
-            PCWSTR::null(),
-            SW_SHOWNORMAL,
-        );
     }
 }

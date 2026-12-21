@@ -1,16 +1,13 @@
 #![windows_subsystem = "windows"]
 
-use fs::create_dir_all;
-use settings::AppSettings;
+use crate::util::{create_dir_recursively, shell_execute, to_w_str};
+use settings::{AppSettings, load_settings};
 use std::collections::HashMap;
 use std::fs;
 use std::mem::{size_of, zeroed};
 use std::path::{Path, PathBuf};
-use tray::{create_tray_icon, destroy_tray_icon, replace_tray_icon};
-use util::{
-    create_hamburger_icon, enable_dark_mode_for_menus, is_windows_taskbar_light, shell_explore,
-    shell_open, to_w_string,
-};
+use tray::{create_tray_icon, on_destroy_window, replace_tray_icon};
+use util::{create_hamburger_icon, enable_dark_mode_for_menus, is_windows_taskbar_light};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{DeleteObject, HBITMAP, HGDIOBJ};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
@@ -38,6 +35,94 @@ struct AppState {
     settings: AppSettings,
     app_icon: HICON,
     is_light_theme: bool,
+}
+
+fn on_r_button_click(state: &AppState, window: HWND) {
+    let path = &state.settings.shortcuts_root_path;
+    create_dir_recursively(path);
+    create_shortcuts_menu(window, path, state.settings.show_shortcut_icons);
+}
+
+fn on_l_button_click(state: &AppState, window: HWND) {
+    let path = &state.settings.shortcuts_root_path;
+    create_dir_recursively(path);
+    shell_execute(window, "explore", path);
+}
+
+/// Смена темы оформления Windows на лету
+fn on_theme_changed(state: &mut AppState, window: HWND) {
+    let new_is_light = is_windows_taskbar_light();
+    if new_is_light != state.is_light_theme {
+        state.is_light_theme = new_is_light;
+        enable_dark_mode_for_menus();
+
+        let old_icon = state.app_icon;
+        state.app_icon = create_hamburger_icon(new_is_light);
+        replace_tray_icon(window, old_icon, state.app_icon);
+    }
+}
+
+fn create_shortcuts_menu(window: HWND, root_path: &str, show_icons:bool) {
+    unsafe {
+        let Ok(menu) = CreatePopupMenu() else {
+            return;
+        };
+
+        // Убираем лишний отступ под чекбоксы в меню, оставляя место только под иконки
+        let mut mi: MENUINFO = zeroed();
+        mi.cbSize = size_of::<u32>() as u32;
+        mi.fMask = MIM_STYLE;
+        mi.dwStyle = MNS_CHECKORBMP;
+        let _ = SetMenuInfo(menu, &mi);
+        let mut next_id = ID_MENU_SHORTCUT_START;
+        let mut id_to_path = HashMap::new();
+        let mut bitmaps_to_free = Vec::new();
+        let count = build_menu_from_dir(
+            Path::new(&root_path),
+            menu,
+            &mut next_id,
+            &mut id_to_path,
+            &mut bitmaps_to_free,
+            show_icons,
+        );
+        if count > 0 {
+            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+        }
+        let _ = AppendMenuW(
+            menu,
+            MF_STRING,
+            ID_MENU_EXIT as usize,
+            PCWSTR(to_w_str("Выход").as_ptr()),
+        );
+        let mut pt: POINT = zeroed();
+        let _ = GetCursorPos(&mut pt);
+
+        // Обязательно выводим окно на передний план, иначе меню не закроется при клике мимо
+        let _ = SetForegroundWindow(window);
+        let cmd = TrackPopupMenuEx(
+            menu,
+            (TPM_LEFTALIGN | TPM_BOTTOMALIGN | TPM_RETURNCMD).0,
+            pt.x,
+            pt.y,
+            window,
+            None,
+        );
+
+        let selected_id = cmd.0 as u32;
+        if selected_id == ID_MENU_EXIT {
+            PostQuitMessage(0);
+        } else if let Some(shortcut_path) = id_to_path.get(&selected_id) {
+            if let Some(path_str) = shortcut_path.to_str() {
+                shell_execute(window, "open", path_str);
+            }
+        }
+
+        // Освобождаем меню и все созданные битмапы иконок
+        let _ = DestroyMenu(menu);
+        for hbm in bitmaps_to_free {
+            let _ = DeleteObject(HGDIOBJ(hbm.0));
+        }
+    };
 }
 
 /// Рекурсивно строит HMENU из каталогов и файлов *.lnk
@@ -87,12 +172,11 @@ fn build_menu_from_dir(
                 );
                 if sub_count > 0 {
                     let title = sub_dir.file_name().unwrap_or_default().to_string_lossy();
-                    let wide_title = to_w_string(&title);
                     let _ = AppendMenuW(
                         menu,
                         MF_POPUP,
                         sub_menu.0 as usize,
-                        PCWSTR(wide_title.as_ptr()),
+                        PCWSTR(to_w_str(&title).as_ptr()),
                     );
                     added_count += 1;
                 } else {
@@ -105,7 +189,6 @@ fn build_menu_from_dir(
     // 2. Затем ярлыки *.lnk
     for lnk in lnk_files {
         let title = lnk.file_stem().unwrap_or_default().to_string_lossy();
-        let wide_title = to_w_string(&title);
         let current_id = *next_id;
         *next_id += 1;
         unsafe {
@@ -113,7 +196,7 @@ fn build_menu_from_dir(
                 menu,
                 MF_STRING,
                 current_id as usize,
-                PCWSTR(wide_title.as_ptr()),
+                PCWSTR(to_w_str(&title).as_ptr()),
             )
             .is_ok()
             {
@@ -135,79 +218,9 @@ fn build_menu_from_dir(
     added_count
 }
 
-fn show_context_menu(h_wnd: HWND, settings: &AppSettings) {
-    unsafe {
-        let root_path = Path::new(&settings.shortcuts_root_path);
-        let _ = create_dir_all(root_path);
-
-        let Ok(h_menu) = CreatePopupMenu() else {
-            return;
-        };
-        // Убираем лишний отступ под чекбоксы в меню, оставляя место только под иконки
-        let mut mi: MENUINFO = zeroed();
-        mi.cbSize = size_of::<u32>() as u32;
-        mi.fMask = MIM_STYLE;
-        mi.dwStyle = MNS_CHECKORBMP;
-        let _ = SetMenuInfo(h_menu, &mi);
-        let mut next_id = ID_MENU_SHORTCUT_START;
-        let mut id_to_path = HashMap::new();
-        let mut bitmaps_to_free = Vec::new();
-        let count = build_menu_from_dir(
-            root_path,
-            h_menu,
-            &mut next_id,
-            &mut id_to_path,
-            &mut bitmaps_to_free,
-            settings.show_shortcut_icons,
-        );
-        if count > 0 {
-            let _ = AppendMenuW(h_menu, MF_SEPARATOR, 0, PCWSTR::null());
-        }
-        let exit_text = to_w_string("Выход");
-        let _ = AppendMenuW(
-            h_menu,
-            MF_STRING,
-            ID_MENU_EXIT as usize,
-            PCWSTR(exit_text.as_ptr()),
-        );
-        let mut pt: POINT = zeroed();
-        let _ = GetCursorPos(&mut pt);
-        // Обязательно выводим окно на передний план, иначе меню не закроется при клике мимо
-        let _ = SetForegroundWindow(h_wnd);
-        let cmd = TrackPopupMenuEx(
-            h_menu,
-            (TPM_LEFTALIGN | TPM_BOTTOMALIGN | TPM_RETURNCMD).0,
-            pt.x,
-            pt.y,
-            h_wnd,
-            None,
-        );
-        let selected_id = cmd.0 as u32;
-        if selected_id == ID_MENU_EXIT {
-            PostQuitMessage(0);
-        } else if let Some(shortcut_path) = id_to_path.get(&selected_id) {
-            if let Some(path_str) = shortcut_path.to_str() {
-                shell_open(h_wnd, path_str);
-            }
-        }
-        // Освобождаем меню и все созданные битмапы иконок
-        let _ = DestroyMenu(h_menu);
-        for hbm in bitmaps_to_free {
-            let _ = DeleteObject(HGDIOBJ(hbm.0));
-        }
-    }
-}
-
-fn open_root_folder(h_wnd: HWND, settings: &AppSettings) {
-    let path = &settings.shortcuts_root_path;
-    let _ = create_dir_all(Path::new(path));
-    shell_explore(h_wnd, path);
-}
-
 fn create_window(state: AppState) {
     unsafe {
         let hinstance = GetModuleHandleW(None).unwrap_or_default();
-
         let class_name = w!("LnkMenuRustTrayClass");
 
         let wnd_class = WNDCLASSW {
@@ -218,7 +231,7 @@ fn create_window(state: AppState) {
         };
         RegisterClassW(&wnd_class);
 
-        let h_wnd = CreateWindowExW(
+        let window = CreateWindowExW(
             Default::default(),
             class_name,
             w!("LnkMenu"),
@@ -234,10 +247,10 @@ fn create_window(state: AppState) {
         )
         .unwrap();
 
-        create_tray_icon(h_wnd, state.app_icon);
+        create_tray_icon(window, state.app_icon);
 
         SetWindowLongPtrW(
-            h_wnd,
+            window,
             GWLP_USERDATA,
             Box::into_raw(Box::new(state)) as isize,
         );
@@ -254,49 +267,35 @@ fn handle_messages() {
     }
 }
 
-extern "system" fn wnd_proc(h_wnd: HWND, msg: u32, w_param: WPARAM, l_param: LPARAM) -> LRESULT {
+extern "system" fn wnd_proc(window: HWND, msg: u32, w_param: WPARAM, l_param: LPARAM) -> LRESULT {
     unsafe {
-        let state_ptr = GetWindowLongPtrW(h_wnd, GWLP_USERDATA) as *mut AppState;
+        let state_ptr = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut AppState;
+        if state_ptr.is_null() {
+            return DefWindowProcW(window, msg, w_param, l_param);
+        }
+
+        let state = &mut *state_ptr;
+
         match msg {
             WM_TRAY_ICON => {
                 let event = (l_param.0 & 0xFFFF) as u32;
-                if !state_ptr.is_null() {
-                    let state = &mut *state_ptr;
-                    state.settings = settings::load_settings();
-                    if event == WM_RBUTTONUP {
-                        show_context_menu(h_wnd, &state.settings);
-                    } else if event == WM_LBUTTONUP {
-                        open_root_folder(h_wnd, &state.settings);
-                    }
+                if event == WM_RBUTTONUP {
+                    on_r_button_click(&state, window);
+                } else if event == WM_LBUTTONUP {
+                    on_l_button_click(&state, window);
                 }
                 LRESULT(0)
             }
             WM_SETTINGCHANGE => {
-                // Смена темы оформления Windows на лету
-                if !state_ptr.is_null() {
-                    let state = &mut *state_ptr;
-
-                    let new_is_light = is_windows_taskbar_light();
-                    if new_is_light != state.is_light_theme {
-                        state.is_light_theme = new_is_light;
-                        enable_dark_mode_for_menus();
-
-                        let old_icon = state.app_icon;
-                        state.app_icon = create_hamburger_icon(new_is_light);
-                        replace_tray_icon(h_wnd, old_icon, state.app_icon);
-                    }
-                }
+                on_theme_changed(state, window);
                 LRESULT(0)
             }
             WM_DESTROY => {
-                if !state_ptr.is_null() {
-                    let state = &*state_ptr;
-                    destroy_tray_icon(h_wnd, state.app_icon);
-                }
+                on_destroy_window(window, state.app_icon);
                 PostQuitMessage(0);
                 LRESULT(0)
             }
-            _ => DefWindowProcW(h_wnd, msg, w_param, l_param),
+            _ => DefWindowProcW(window, msg, w_param, l_param),
         }
     }
 }
@@ -307,14 +306,15 @@ fn main() {
 
     enable_dark_mode_for_menus();
 
-    let settings = settings::load_settings();
+    let settings = load_settings();
 
-    let _ = create_dir_all(&settings.shortcuts_root_path);
+    create_dir_recursively(&settings.shortcuts_root_path);
 
     let is_light_theme = is_windows_taskbar_light();
+    let app_icon = create_hamburger_icon(is_light_theme);
     let state = AppState {
         settings,
-        app_icon: create_hamburger_icon(is_light_theme),
+        app_icon,
         is_light_theme,
     };
 
