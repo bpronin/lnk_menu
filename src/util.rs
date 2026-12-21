@@ -5,11 +5,12 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush,
+    BITMAPINFO, BITMAPINFOHEADER,
+    BI_RGB, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush,
     DIB_RGB_COLORS, DeleteDC, DeleteObject, FillRect, GetDC, HBITMAP, HGDIOBJ, ReleaseDC,
     SelectObject,
 };
-use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::Shell::{
     SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGetFileInfoW, ShellExecuteW,
@@ -17,8 +18,7 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateIconIndirect, DestroyIcon, HICON, ICONINFO, SW_SHOWNORMAL,
 };
-use windows::core::{PCSTR, PCWSTR, w};
-use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
+use windows::core::{PCWSTR, w};
 
 pub(crate) fn to_w_str(s: &str) -> Vec<u16> {
     OsStr::new(s)
@@ -41,25 +41,6 @@ pub(crate) fn shell_execute(window: HWND, command: &str, params: &str) {
             PCWSTR::null(),
             SW_SHOWNORMAL,
         );
-    }
-}
-
-/// Включает поддержку темной темы для стандартных Win32 контекстных меню в Windows 10/11
-pub(crate) fn enable_dark_mode_for_menus() {
-    unsafe {
-        if let Ok(ux_theme) = LoadLibraryW(w!("uxtheme.dll")) {
-            // Ординал 135 — SetPreferredAppMode(AllowDark = 1)
-            if let Some(proc) = GetProcAddress(ux_theme, PCSTR(135 as *const u8)) {
-                let set_preferred_app_mode: extern "system" fn(i32) -> i32 =
-                    std::mem::transmute(proc);
-                set_preferred_app_mode(1);
-            }
-            // Ординал 136 — FlushMenuThemes()
-            if let Some(proc) = GetProcAddress(ux_theme, PCSTR(136 as *const u8)) {
-                let flush_menu_themes: extern "system" fn() = std::mem::transmute(proc);
-                flush_menu_themes();
-            }
-        }
     }
 }
 
@@ -170,18 +151,18 @@ pub(crate) fn create_hamburger_icon(is_light_taskbar: bool) -> HICON {
 /// Извлекает 16x16 иконку ярлыка и конвертирует её в HBITMAP с прозрачностью для меню Win32
 pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
     unsafe {
-        let mut shfi: SHFILEINFOW = zeroed();
+        let mut sfi: SHFILEINFOW = zeroed();
 
         let s = path.to_str()?;
         let res = SHGetFileInfoW(
             PCWSTR(to_w_str(s).as_ptr()),
             FILE_ATTRIBUTE_NORMAL,
-            Some(&mut shfi),
+            Some(&mut sfi),
             size_of::<SHFILEINFOW>() as u32,
             SHGFI_ICON | SHGFI_SMALLICON,
         );
 
-        if res == 0 || shfi.hIcon.is_invalid() {
+        if res == 0 || sfi.hIcon.is_invalid() {
             return None;
         }
 
@@ -216,7 +197,7 @@ pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
             hdc_mem,
             0,
             0,
-            shfi.hIcon,
+            sfi.hIcon,
             size,
             size,
             0,
@@ -227,7 +208,7 @@ pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
         SelectObject(hdc_mem, old_obj);
         let _ = DeleteDC(hdc_mem);
         ReleaseDC(None, hdc_screen);
-        let _ = DestroyIcon(shfi.hIcon);
+        let _ = DestroyIcon(sfi.hIcon);
 
         Some(hbm)
     }
