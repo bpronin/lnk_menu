@@ -1,9 +1,8 @@
 use serde::{Deserialize, Serialize};
-use std::env;
 use std::fmt;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 const SETTINGS_FILE_NAME: &str = "settings.json";
 const DEFAULT_SHORTCUTS_DIR: &str = "menu_data";

@@ -35,7 +35,7 @@ struct AppState {
 fn on_r_button_click(state: &AppState, window: HWND) {
     let path = &state.settings.shortcuts_root_path;
     create_dir_recursively(path);
-    menu::create_shortcuts_menu(window, path, state.settings.show_shortcut_icons);
+    menu::show_shortcuts_menu(window, path, state.settings.show_shortcut_icons);
 }
 
 fn on_l_button_click(state: &AppState, window: HWND) {
