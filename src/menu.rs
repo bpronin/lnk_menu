@@ -6,15 +6,15 @@ use std::mem::zeroed;
 use std::path::{Path, PathBuf};
 use util::get_shortcut_bitmap;
 use windows::Win32::Foundation::{HWND, POINT};
-use windows::Win32::Graphics::Gdi::{DeleteObject, HBITMAP, HGDIOBJ};
+use windows::Win32::Graphics::Gdi::{HBITMAP, HGDIOBJ};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, HMENU, MENUINFO, MENUITEMINFOW,
-    MF_POPUP, MF_SEPARATOR, MF_STRING, MFS_DISABLED, MFS_ENABLED, MIIM_BITMAP, MIIM_STATE,
-    MIM_STYLE, MNS_CHECKORBMP, PostQuitMessage, SetForegroundWindow, SetMenuInfo, SetMenuItemInfoW,
+    AppendMenuW, CreatePopupMenu, GetCursorPos, HMENU, MENUINFO, MENUITEMINFOW, MF_POPUP,
+    MF_SEPARATOR, MF_STRING, MFS_DISABLED, MFS_ENABLED, MIIM_BITMAP, MIIM_STATE, MIM_STYLE,
+    MNS_CHECKORBMP, PostQuitMessage, SetForegroundWindow, SetMenuInfo, SetMenuItemInfoW,
     TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD, TrackPopupMenuEx,
 };
-use windows::core::{PCSTR, PCWSTR, w};
+use windows::core::{Free, PCSTR, PCWSTR, w};
 
 const ID_MENU_EXIT: u32 = 2000;
 const ID_MENU_SHORTCUT_START: u32 = 3000;
@@ -28,7 +28,7 @@ struct MenuState {
 impl Drop for MenuState {
     fn drop(&mut self) {
         for bitmap in self.icon_bitmaps.drain(..) {
-            unsafe { DeleteObject(HGDIOBJ(bitmap.0)).unwrap() };
+            unsafe { HGDIOBJ(bitmap.0).free() }
         }
     }
 }
@@ -56,7 +56,6 @@ pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_path: &Path, show_icon
     let mut state = MenuState::default();
 
     let menu = create_shortcuts_menu(shortcuts_path, show_icons, &mut state);
-
     let selected_id = show_menu(menu, window);
 
     if selected_id == ID_MENU_EXIT {
@@ -179,8 +178,8 @@ fn create_menu() -> HMENU {
     }
 }
 
-fn destroy_menu(menu: HMENU) {
-    unsafe { DestroyMenu(menu) }.unwrap();
+fn destroy_menu(mut menu: HMENU) {
+    unsafe { menu.free() }
 }
 
 fn show_menu(menu: HMENU, window: HWND) -> u32 {
@@ -207,7 +206,7 @@ fn add_menu_item(menu: HMENU, item_id: u32, title: &str, is_menu: bool) {
     unsafe {
         AppendMenuW(
             menu,
-            if is_menu { MF_POPUP } else {MF_STRING},
+            if is_menu { MF_POPUP } else { MF_STRING },
             item_id as usize,
             PCWSTR(to_w_str(title).as_ptr()),
         )

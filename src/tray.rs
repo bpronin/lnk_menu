@@ -1,12 +1,13 @@
 use crate::{WM_TRAY_ICON, util};
 use std::mem::zeroed;
+use util::to_w_str;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
     Shell_NotifyIconW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
-use util::to_w_str;
+use windows::Win32::UI::WindowsAndMessaging::HICON;
+use windows::core::Free;
 
 const ID_TRAY_ICON: u32 = 1001;
 
@@ -27,7 +28,7 @@ pub(crate) fn create_tray_icon(window: HWND, icon: HICON, tip: &str) {
     unsafe { Shell_NotifyIconW(NIM_ADD, &nid) }.unwrap();
 }
 
-pub(crate) fn replace_tray_icon(window: HWND, old_icon: HICON, new_icon: HICON) {
+pub(crate) fn replace_tray_icon(window: HWND, mut old_icon: HICON, new_icon: HICON) {
     let mut nid: NOTIFYICONDATAW = unsafe { zeroed() };
 
     nid.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
@@ -38,11 +39,11 @@ pub(crate) fn replace_tray_icon(window: HWND, old_icon: HICON, new_icon: HICON) 
 
     unsafe {
         Shell_NotifyIconW(NIM_MODIFY, &nid).unwrap();
-        DestroyIcon(old_icon).unwrap();
+        old_icon.free();
     }
 }
 
-pub(crate) fn destroy_tray_icon(window: HWND, icon: HICON) {
+pub(crate) fn destroy_tray_icon(window: HWND, mut icon: HICON) {
     let mut nid: NOTIFYICONDATAW = unsafe { zeroed() };
 
     nid.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
@@ -51,6 +52,6 @@ pub(crate) fn destroy_tray_icon(window: HWND, icon: HICON) {
 
     unsafe {
         Shell_NotifyIconW(NIM_DELETE, &nid).unwrap();
-        DestroyIcon(icon).unwrap();
+        icon.free()
     }
 }
