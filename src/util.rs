@@ -5,11 +5,13 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush,
+    BITMAPINFO, BITMAPINFOHEADER,
+    BI_RGB, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush,
     DIB_RGB_COLORS, DeleteDC, DeleteObject, FillRect, GetDC, HBITMAP, HGDIOBJ, ReleaseDC,
     SelectObject,
 };
 use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
+use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
@@ -20,7 +22,7 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateIconIndirect, DestroyIcon, HICON, ICONINFO, PostQuitMessage, SW_SHOWNORMAL,
 };
-use windows::core::{PCWSTR, w};
+use windows::core::{PCSTR, PCWSTR, w};
 
 pub(crate) fn to_w_str(s: &str) -> Vec<u16> {
     OsStr::new(s)
@@ -177,7 +179,7 @@ pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
         }
 
         // Конвертируем HICON в 32-битный ARGB HBITMAP, чтобы Windows 11 рисовал прозрачность без черного фона
-        let size = 16;
+        let size = 24;
         let mut bmi: BITMAPINFO = zeroed();
         bmi.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
         bmi.bmiHeader.biWidth = size;
@@ -231,4 +233,23 @@ pub(crate) fn exit_application() {
 /// Включаем четкий рендеринг для современных мониторов и Windows 10/11
 pub(crate) fn enable_modern_render() {
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) }.unwrap()
+}
+
+/// Включает поддержку темной темы для стандартных Win32 контекстных меню в Windows 10/11
+pub(crate) fn enable_dark_mode_for_menus() {
+    unsafe {
+        if let Ok(ux_theme) = LoadLibraryW(w!("uxtheme.dll")) {
+            /* Ординал 135 — SetPreferredAppMode(AllowDark = 1) */
+            if let Some(proc) = GetProcAddress(ux_theme, PCSTR(135 as *const u8)) {
+                let function: extern "system" fn(i32) -> i32 = std::mem::transmute(proc);
+                function(1);
+            }
+
+            /* Ординал 136 — FlushMenuThemes() */
+            if let Some(proc) = GetProcAddress(ux_theme, PCSTR(136 as *const u8)) {
+                let function: extern "system" fn() = std::mem::transmute(proc);
+                function();
+            }
+        }
+    }
 }

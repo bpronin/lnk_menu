@@ -7,14 +7,13 @@ use std::path::{Path, PathBuf};
 use util::get_shortcut_bitmap;
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::{HBITMAP, HGDIOBJ};
-use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, GetCursorPos, HMENU, MENUINFO, MENUITEMINFOW, MF_POPUP,
-    MF_SEPARATOR, MF_STRING, MFS_DISABLED, MFS_ENABLED, MIIM_BITMAP, MIIM_STATE, MIM_STYLE,
+    AppendMenuW, CreatePopupMenu, GetCursorPos, HMENU, MENUINFO, MENUITEMINFOW, MFS_DISABLED, MFS_ENABLED, MF_POPUP,
+    MF_SEPARATOR, MF_STRING, MIIM_BITMAP, MIIM_STATE, MIM_STYLE,
     MNS_CHECKORBMP, SetForegroundWindow, SetMenuInfo, SetMenuItemInfoW, TPM_BOTTOMALIGN,
     TPM_LEFTALIGN, TPM_RETURNCMD, TrackPopupMenuEx,
 };
-use windows::core::{Free, PCSTR, PCWSTR, w};
+use windows::core::{Free, PCWSTR};
 
 const ID_MENU_EXIT: u32 = 2000;
 const ID_MENU_SHORTCUT_START: u32 = 3000;
@@ -29,25 +28,6 @@ impl Drop for MenuState {
     fn drop(&mut self) {
         for bitmap in self.icon_bitmaps.drain(..) {
             unsafe { HGDIOBJ(bitmap.0).free() }
-        }
-    }
-}
-
-/// Включает поддержку темной темы для стандартных Win32 контекстных меню в Windows 10/11
-pub(crate) fn enable_dark_mode_for_menus() {
-    unsafe {
-        if let Ok(ux_theme) = LoadLibraryW(w!("uxtheme.dll")) {
-            /* Ординал 135 — SetPreferredAppMode(AllowDark = 1) */
-            if let Some(proc) = GetProcAddress(ux_theme, PCSTR(135 as *const u8)) {
-                let function: extern "system" fn(i32) -> i32 = std::mem::transmute(proc);
-                function(1);
-            }
-
-            /* Ординал 136 — FlushMenuThemes() */
-            if let Some(proc) = GetProcAddress(ux_theme, PCSTR(136 as *const u8)) {
-                let function: extern "system" fn() = std::mem::transmute(proc);
-                function();
-            }
         }
     }
 }
