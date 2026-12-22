@@ -5,21 +5,32 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
-    BITMAPINFO, BITMAPINFOHEADER,
-    BI_RGB, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush,
     DIB_RGB_COLORS, DeleteDC, DeleteObject, FillRect, GetDC, HBITMAP, HGDIOBJ, ReleaseDC,
     SelectObject,
 };
 use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+use windows::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
+};
 use windows::Win32::UI::Shell::{
     SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGetFileInfoW, ShellExecuteW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, DestroyIcon, PostQuitMessage, HICON, ICONINFO, SW_SHOWNORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateIconIndirect, DestroyIcon, HICON, ICONINFO, PostQuitMessage, SW_SHOWNORMAL,
+};
 use windows::core::{PCWSTR, w};
 
 pub(crate) fn to_w_str(s: &str) -> Vec<u16> {
     OsStr::new(s)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
+}
+
+fn to_w_path(path: &Path) -> Vec<u16> {
+    path.as_os_str()
         .encode_wide()
         .chain(std::iter::once(0))
         .collect()
@@ -41,13 +52,6 @@ pub(crate) fn shell_execute(window: HWND, command: &str, file: impl AsRef<Path>)
             SW_SHOWNORMAL,
         );
     }
-}
-
-fn to_w_path(path: &Path) -> Vec<u16> {
-    path.as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect()
 }
 
 /// Проверяет, включена ли светлая тема панели задач Windows 11
@@ -222,4 +226,9 @@ pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
 
 pub(crate) fn exit_application() {
     unsafe { PostQuitMessage(0) };
+}
+
+/// Включаем четкий рендеринг для современных мониторов и Windows 10/11
+pub(crate) fn enable_modern_render() {
+    unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) }.unwrap()
 }

@@ -1,19 +1,21 @@
+use crate::util::enable_modern_render;
 use std::mem::zeroed;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetMessageW,
-    GetWindowLongPtrW, MSG, RegisterClassW, SetWindowLongPtrW, TranslateMessage, WM_NCDESTROY,
-    WNDCLASSW,
-};
+use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, GetWindowLongPtrW, RegisterClassW, SendMessageW, SetWindowLongPtrW, TranslateMessage, GWLP_USERDATA, MSG, WM_NCDESTROY, WNDCLASSW};
 use windows::core::PCWSTR;
+use crate::WM_APP_CREATE;
 
 pub trait WinApp {
-    fn on_window_created(&mut self, h_wnd: HWND);
     fn handle_message(&mut self, h_wnd: HWND, msg: u32, l_param: LPARAM, w_param: WPARAM) -> bool;
 }
 
-pub fn run_app<T: WinApp>(mut app: T, class_name: PCWSTR, main_window_name: PCWSTR) {
+pub fn run_app<T: WinApp>(
+    app: T,
+    class_name: PCWSTR,
+    main_window_name: PCWSTR,
+) {
+    enable_modern_render();
     unsafe {
         let hinstance = GetModuleHandleW(None).unwrap_or_default();
 
@@ -41,10 +43,9 @@ pub fn run_app<T: WinApp>(mut app: T, class_name: PCWSTR, main_window_name: PCWS
         )
         .unwrap();
 
-        app.on_window_created(window);
-
         SetWindowLongPtrW(window, GWLP_USERDATA, Box::into_raw(Box::new(app)) as isize);
-
+        SendMessageW(window, WM_APP_CREATE, None, None);
+        
         let mut msg: MSG = zeroed();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             let _ = TranslateMessage(&msg);

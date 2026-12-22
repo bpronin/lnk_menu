@@ -1,4 +1,4 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use crate::app::{WinApp, run_app};
 use crate::tray::create_tray_icon;
@@ -20,7 +20,8 @@ mod settings;
 mod tray;
 mod util;
 
-const WM_TRAY_ICON: u32 = WM_APP + 1;
+const WM_APP_CREATE: u32 = WM_APP + 1;
+const WM_TRAY_ICON: u32 = WM_APP + 2;
 
 struct App {
     settings: AppSettings,
@@ -35,12 +36,12 @@ impl Drop for App {
 }
 
 impl WinApp for App {
-    fn on_window_created(&mut self, h_wnd: HWND) {
-        create_tray_icon(h_wnd, self.app_icon, "Shortcuts menu")
-    }
-
-    fn handle_message(&mut self, window: HWND, msg: u32, l_param: LPARAM, w_param: WPARAM) -> bool {
+    fn handle_message(&mut self, window: HWND, msg: u32, l_param: LPARAM, _: WPARAM) -> bool {
         match msg {
+            WM_APP_CREATE => {
+                create_tray_icon(window, self.app_icon, "Shortcuts menu");
+                true
+            }
             WM_TRAY_ICON => {
                 let event = (l_param.0 & 0xFFFF) as u32;
                 if event == WM_RBUTTONUP {
