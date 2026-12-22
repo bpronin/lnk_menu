@@ -15,9 +15,7 @@ use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegG
 use windows::Win32::UI::Shell::{
     SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGetFileInfoW, ShellExecuteW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateIconIndirect, DestroyIcon, HICON, ICONINFO, SW_SHOWNORMAL,
-};
+use windows::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, DestroyIcon, PostQuitMessage, HICON, ICONINFO, SW_SHOWNORMAL};
 use windows::core::{PCWSTR, w};
 
 pub(crate) fn to_w_str(s: &str) -> Vec<u16> {
@@ -220,4 +218,8 @@ pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
 
         Some(hbm)
     }
+}
+
+pub(crate) fn exit_application() {
+    unsafe { PostQuitMessage(0) };
 }

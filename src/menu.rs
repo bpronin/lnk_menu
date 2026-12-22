@@ -1,5 +1,5 @@
 use crate::util;
-use crate::util::{shell_execute, to_w_str};
+use crate::util::{exit_application, shell_execute, to_w_str};
 use std::collections::HashMap;
 use std::fs;
 use std::mem::zeroed;
@@ -11,8 +11,8 @@ use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, GetCursorPos, HMENU, MENUINFO, MENUITEMINFOW, MF_POPUP,
     MF_SEPARATOR, MF_STRING, MFS_DISABLED, MFS_ENABLED, MIIM_BITMAP, MIIM_STATE, MIM_STYLE,
-    MNS_CHECKORBMP, PostQuitMessage, SetForegroundWindow, SetMenuInfo, SetMenuItemInfoW,
-    TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD, TrackPopupMenuEx,
+    MNS_CHECKORBMP, SetForegroundWindow, SetMenuInfo, SetMenuItemInfoW, TPM_BOTTOMALIGN,
+    TPM_LEFTALIGN, TPM_RETURNCMD, TrackPopupMenuEx,
 };
 use windows::core::{Free, PCSTR, PCWSTR, w};
 
@@ -59,7 +59,7 @@ pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_path: &Path, show_icon
     let selected_id = show_menu(menu, window);
 
     if selected_id == ID_MENU_EXIT {
-        unsafe { PostQuitMessage(0) };
+        exit_application();
     } else if let Some(command) = state.shortcut_commands.get(&selected_id) {
         shell_execute(window, "open", command);
     }

@@ -1,21 +1,20 @@
 #![windows_subsystem = "windows"]
 
-use crate::util::{create_dir_recursively, shell_execute};
+use crate::app::{WinApp, run_app};
+use crate::tray::create_tray_icon;
+use crate::util::{create_dir_recursively, exit_application, shell_execute};
 use menu::enable_dark_mode_for_menus;
 use settings::AppSettings;
-use std::mem::zeroed;
-use tray::{create_tray_icon, destroy_tray_icon, replace_tray_icon};
+use tray::{destroy_tray_icon, replace_tray_icon};
 use util::{create_hamburger_icon, is_windows_taskbar_light};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetMessageW,
-    GetWindowLongPtrW, HICON, MSG, PostQuitMessage, RegisterClassW, SetWindowLongPtrW,
-    TranslateMessage, WM_APP, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WM_SETTINGCHANGE, WNDCLASSW,
+    HICON, WM_APP, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WM_SETTINGCHANGE,
 };
 use windows::core::w;
 
+mod app;
 mod menu;
 mod settings;
 mod tray;
@@ -23,134 +22,94 @@ mod util;
 
 const WM_TRAY_ICON: u32 = WM_APP + 1;
 
-struct AppState {
+struct App {
     settings: AppSettings,
     app_icon: HICON,
     is_light_theme: bool,
 }
 
-fn on_r_button_click(state: &AppState, window: HWND) {
-    let path = &state.settings.shortcuts_root_path;
-    create_dir_recursively(path);
-    menu::show_shortcuts_menu(window, path, state.settings.show_shortcut_icons);
-}
-
-fn on_l_button_click(state: &AppState, window: HWND) {
-    let path = &state.settings.shortcuts_root_path;
-    create_dir_recursively(path);
-    shell_execute(window, "explore", path);
-}
-
-/// Смена темы оформления Windows на лету
-fn on_theme_changed(state: &mut AppState, window: HWND) {
-    let new_is_light = is_windows_taskbar_light();
-    if new_is_light != state.is_light_theme {
-        state.is_light_theme = new_is_light;
-        enable_dark_mode_for_menus();
-
-        let old_icon = state.app_icon;
-        state.app_icon = create_hamburger_icon(new_is_light);
-        replace_tray_icon(window, old_icon, state.app_icon);
+impl Drop for App {
+    fn drop(&mut self) {
+        unsafe { CoUninitialize() }
     }
 }
 
-fn run_app(state: AppState) {
-    unsafe {
-        let hinstance = GetModuleHandleW(None).unwrap_or_default();
-        let class_name = w!("LnkMenuRustTrayClass");
-
-        let wnd_class = WNDCLASSW {
-            lpfnWndProc: Some(wnd_proc),
-            hInstance: hinstance.into(),
-            lpszClassName: class_name,
-            ..zeroed()
-        };
-        RegisterClassW(&wnd_class);
-
-        let window = CreateWindowExW(
-            Default::default(),
-            class_name,
-            w!("LnkMenu"),
-            Default::default(),
-            0,
-            0,
-            0,
-            0,
-            None,
-            None,
-            Some(hinstance.into()),
-            None,
-        )
-        .unwrap();
-
-        create_tray_icon(window, state.app_icon, "Меню ярлыков");
-
-        SetWindowLongPtrW(
-            window,
-            GWLP_USERDATA,
-            Box::into_raw(Box::new(state)) as isize,
-        );
-
-        let mut msg: MSG = zeroed();
-        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            let _ = TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
+impl WinApp for App {
+    fn on_window_created(&mut self, h_wnd: HWND) {
+        create_tray_icon(h_wnd, self.app_icon, "Shortcuts menu")
     }
-}
 
-extern "system" fn wnd_proc(window: HWND, msg: u32, w_param: WPARAM, l_param: LPARAM) -> LRESULT {
-    unsafe {
-        let state_ptr = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut AppState;
-        if state_ptr.is_null() {
-            return DefWindowProcW(window, msg, w_param, l_param);
-        }
-
-        let state = &mut *state_ptr;
-
+    fn handle_message(&mut self, window: HWND, msg: u32, l_param: LPARAM, w_param: WPARAM) -> bool {
         match msg {
             WM_TRAY_ICON => {
                 let event = (l_param.0 & 0xFFFF) as u32;
                 if event == WM_RBUTTONUP {
-                    on_r_button_click(&state, window);
+                    self.on_r_button_click(window);
                 } else if event == WM_LBUTTONUP {
-                    on_l_button_click(&state, window);
+                    self.on_l_button_click(window);
                 }
-                LRESULT(0)
+                true
             }
             WM_SETTINGCHANGE => {
-                on_theme_changed(state, window);
-                LRESULT(0)
+                self.on_theme_changed(window);
+                true
             }
             WM_DESTROY => {
-                destroy_tray_icon(window, state.app_icon);
-                PostQuitMessage(0);
-                LRESULT(0)
+                destroy_tray_icon(window, self.app_icon);
+                exit_application();
+                true
             }
-            _ => DefWindowProcW(window, msg, w_param, l_param),
+            _ => false,
+        }
+    }
+}
+
+impl App {
+    fn new() -> Self {
+        enable_dark_mode_for_menus();
+        /* для корректной работы SHGetFileInfoW и ShellExecuteW */
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.unwrap();
+
+        let settings = AppSettings::load_or_default();
+
+        create_dir_recursively(&settings.shortcuts_root_path);
+
+        let is_light_theme = is_windows_taskbar_light();
+        let app_icon = create_hamburger_icon(is_light_theme);
+        Self {
+            settings,
+            app_icon,
+            is_light_theme,
+        }
+    }
+
+    fn on_r_button_click(&self, window: HWND) {
+        let path = &self.settings.shortcuts_root_path;
+        create_dir_recursively(path);
+        menu::show_shortcuts_menu(window, path, self.settings.show_shortcut_icons);
+    }
+
+    fn on_l_button_click(&self, window: HWND) {
+        let path = &self.settings.shortcuts_root_path;
+        create_dir_recursively(path);
+        shell_execute(window, "explore", path);
+    }
+
+    fn on_theme_changed(&mut self, window: HWND) {
+        /* Смена темы оформления Windows на лету */
+        let new_is_light = is_windows_taskbar_light();
+        if new_is_light != self.is_light_theme {
+            self.is_light_theme = new_is_light;
+            enable_dark_mode_for_menus();
+
+            let old_icon = self.app_icon;
+            self.app_icon = create_hamburger_icon(new_is_light);
+            replace_tray_icon(window, old_icon, self.app_icon);
         }
     }
 }
 
 fn main() {
-    /* для корректной работы SHGetFileInfoW и ShellExecuteW */
-    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.unwrap();
-
-    enable_dark_mode_for_menus();
-
-    let settings = AppSettings::load_or_default();
-
-    create_dir_recursively(&settings.shortcuts_root_path);
-
-    let is_light_theme = is_windows_taskbar_light();
-    let app_icon = create_hamburger_icon(is_light_theme);
-    let state = AppState {
-        settings,
-        app_icon,
-        is_light_theme,
-    };
-
-    run_app(state);
-
-    unsafe { CoUninitialize() }
+    let app = App::new();
+    run_app(app, w!("LnkMenu"), w!("LnkMenuWindow"));
 }
