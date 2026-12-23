@@ -3,10 +3,11 @@
 use crate::app::{WinApp, run_app};
 use crate::tray::create_tray_icon;
 use crate::util::{create_dir_recursively, exit_application, shell_execute};
+use res::create_hamburger_icon;
 use settings::AppSettings;
 use tray::{destroy_tray_icon, replace_tray_icon};
 use util::enable_dark_mode_for_menus;
-use util::{create_hamburger_icon, is_windows_taskbar_light};
+use util::is_windows_taskbar_light;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -15,7 +16,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 mod app;
 mod menu;
+mod res;
 mod settings;
+mod shortcut;
 mod tray;
 mod util;
 
@@ -74,11 +77,10 @@ impl App {
         unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.unwrap();
 
         let settings = AppSettings::load_or_default();
-
-        create_dir_recursively(&settings.shortcuts_root_path);
-
         let is_light_theme = is_windows_taskbar_light();
         let app_icon = create_hamburger_icon(is_light_theme);
+
+        create_dir_recursively(&settings.shortcuts_root_path);
         Self {
             settings,
             app_icon,

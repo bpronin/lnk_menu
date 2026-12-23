@@ -1,19 +1,18 @@
-use crate::util;
-use crate::util::{exit_application, shell_execute, w_string};
+use crate::shortcut::get_shortcut_bitmap;
+use crate::util::{exit_application, shell_execute};
 use std::collections::HashMap;
 use std::fs;
 use std::mem::zeroed;
 use std::path::{Path, PathBuf};
-use util::get_shortcut_bitmap;
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::{HBITMAP, HGDIOBJ};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, GetCursorPos, HMENU, MENUINFO, MENUITEMINFOW, MFS_DISABLED, MFS_ENABLED, MF_POPUP,
-    MF_SEPARATOR, MF_STRING, MIIM_BITMAP, MIIM_STATE, MIM_STYLE,
+    AppendMenuW, CreatePopupMenu, GetCursorPos, HMENU, MENUINFO, MENUITEMINFOW, MF_POPUP,
+    MF_SEPARATOR, MF_STRING, MFS_DISABLED, MFS_ENABLED, MIIM_BITMAP, MIIM_STATE, MIM_STYLE,
     MNS_CHECKORBMP, SetForegroundWindow, SetMenuInfo, SetMenuItemInfoW, TPM_BOTTOMALIGN,
     TPM_LEFTALIGN, TPM_RETURNCMD, TrackPopupMenuEx,
 };
-use windows::core::{Free, PCWSTR};
+use windows::core::{Free, HSTRING, PCWSTR};
 
 const ID_MENU_EXIT: u32 = 2000;
 const ID_MENU_SHORTCUT_START: u32 = 3000;
@@ -36,8 +35,8 @@ pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_path: &Path, show_icon
     let mut state = MenuState::default();
 
     let menu = create_shortcuts_menu(shortcuts_path, show_icons, &mut state);
-    let selected_id = show_menu(menu, window);
 
+    let selected_id = show_menu(menu, window);
     if selected_id == ID_MENU_EXIT {
         exit_application();
     } else if let Some(command) = state.shortcut_commands.get(&selected_id) {
@@ -47,21 +46,12 @@ pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_path: &Path, show_icon
     destroy_menu(menu);
 }
 
-fn create_shortcuts_menu(
-    shortcuts_path: &Path,
-    show_icons: bool,
-    mut menu_state: &mut MenuState,
-) -> HMENU {
+fn create_shortcuts_menu(path: &Path, show_icons: bool, mut state: &mut MenuState) -> HMENU {
     let menu = create_menu();
-    let mut next_item_id = ID_MENU_SHORTCUT_START;
-    let items_added = populate_shortcuts_menu(
-        menu,
-        shortcuts_path,
-        show_icons,
-        &mut menu_state,
-        &mut next_item_id,
-    );
-    if items_added > 0 {
+
+    let mut next_id = ID_MENU_SHORTCUT_START;
+    let added_count = add_shortcut_items(menu, path, show_icons, &mut state, &mut next_id);
+    if added_count > 0 {
         add_menu_separator(menu);
     }
     add_menu_item(menu, ID_MENU_EXIT, "Exit", false);
@@ -70,18 +60,18 @@ fn create_shortcuts_menu(
 }
 
 /// Рекурсивно строит HMENU из каталогов и файлов *.lnk
-fn populate_shortcuts_menu(
+fn add_shortcut_items(
     menu: HMENU,
-    shortcuts_path: &Path,
+    path: &Path,
     show_icons: bool,
-    menu_state: &mut MenuState,
+    state: &mut MenuState,
     next_id: &mut u32,
 ) -> usize {
-    let Ok(entries) = fs::read_dir(shortcuts_path) else {
+    let Ok(entries) = fs::read_dir(path) else {
         return 0;
     };
 
-    let mut items_added = 0;
+    let mut added_count = 0;
     let mut sub_dirs = Vec::new();
     let mut lnk_files = Vec::new();
 
@@ -107,7 +97,7 @@ fn populate_shortcuts_menu(
         let sub_item_id = sub_menu.0 as u32;
         let title = sub_dir.file_name().unwrap_or_default().to_string_lossy();
 
-        if populate_shortcuts_menu(sub_menu, &sub_dir, show_icons, menu_state, next_id) > 0 {
+        if add_shortcut_items(sub_menu, &sub_dir, show_icons, state, next_id) > 0 {
             add_menu_item(menu, sub_item_id, &title, true);
         } else {
             destroy_menu(sub_menu);
@@ -115,7 +105,7 @@ fn populate_shortcuts_menu(
             set_menu_item_enabled(menu, sub_item_id, false);
         }
 
-        items_added += 1;
+        added_count += 1;
     }
 
     /* Then *.lnk shortcuts */
@@ -127,18 +117,18 @@ fn populate_shortcuts_menu(
 
         add_menu_item(menu, current_id, &title, false);
 
-        menu_state.shortcut_commands.insert(current_id, lnk.clone());
-        items_added += 1;
+        state.shortcut_commands.insert(current_id, lnk.clone());
+        added_count += 1;
 
         if show_icons {
             if let Some(bitmap) = get_shortcut_bitmap(&lnk) {
                 set_menu_item_icon(menu, current_id, bitmap);
-                menu_state.icon_bitmaps.push(bitmap);
+                state.icon_bitmaps.push(bitmap);
             }
         }
     }
 
-    items_added
+    added_count
 }
 
 fn create_menu() -> HMENU {
@@ -188,7 +178,7 @@ fn add_menu_item(menu: HMENU, item_id: u32, title: &str, is_menu: bool) {
             menu,
             if is_menu { MF_POPUP } else { MF_STRING },
             item_id as usize,
-            PCWSTR(w_string(title).as_ptr()),
+            &HSTRING::from(title),
         )
     }
     .unwrap();

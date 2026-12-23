@@ -1,5 +1,5 @@
 use crate::WM_APP_CREATE;
-use crate::util::{enable_dark_mode_for_menus, init_common_controls, w_string};
+use crate::util::{enable_dark_mode_for_menus, init_common_controls};
 use std::mem::zeroed;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{GetStockObject, HBRUSH, WHITE_BRUSH};
@@ -9,7 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetMessageW, GetWindowLongPtrW, IDC_ARROW, LoadCursorW, MSG, RegisterClassW, SendMessageW,
     SetWindowLongPtrW, TranslateMessage, WM_NCDESTROY, WNDCLASSW,
 };
-use windows::core::{PCWSTR};
+use windows::core::{HSTRING, PCWSTR};
 
 pub trait WinApp {
     fn get_name(&self) -> String;
@@ -23,8 +23,8 @@ pub fn run_app<T: WinApp>(app: T) {
 
     unsafe {
         let name = app.get_name();
-        let window_class_name = PCWSTR(w_string(format!("{}Class", name)).as_ptr());
-        let window_name = PCWSTR(w_string(name).as_ptr());
+        let window_name = HSTRING::from(&name);
+        let class_name = HSTRING::from(format!("{}Class", &name));
 
         let hinstance = GetModuleHandleW(None).unwrap_or_default();
 
@@ -34,7 +34,7 @@ pub fn run_app<T: WinApp>(app: T) {
             hInstance: hinstance.into(),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
             hbrBackground: HBRUSH(GetStockObject(WHITE_BRUSH).0),
-            lpszClassName: window_class_name,
+            lpszClassName: PCWSTR(class_name.as_ptr()),
             ..Default::default()
         };
 
@@ -42,8 +42,8 @@ pub fn run_app<T: WinApp>(app: T) {
 
         let window = CreateWindowExW(
             Default::default(),
-            window_class_name,
-            window_name,
+            PCWSTR(class_name.as_ptr()),
+            PCWSTR(window_name.as_ptr()),
             Default::default(),
             0,
             0,
