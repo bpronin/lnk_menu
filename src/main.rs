@@ -10,9 +10,8 @@ use util::{create_hamburger_icon, is_windows_taskbar_light};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::UI::WindowsAndMessaging::{
-    HICON, WM_APP, WM_CREATE, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WM_SETTINGCHANGE,
+    HICON, WM_APP, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WM_SETTINGCHANGE,
 };
-use windows::core::w;
 
 mod app;
 mod menu;
@@ -71,7 +70,6 @@ impl WinApp for App {
 
 impl App {
     fn new() -> Self {
-
         /* для корректной работы SHGetFileInfoW и ShellExecuteW */
         unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.unwrap();
 
