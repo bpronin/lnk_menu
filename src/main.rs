@@ -10,7 +10,7 @@ use util::{create_hamburger_icon, is_windows_taskbar_light};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::UI::WindowsAndMessaging::{
-    HICON, WM_APP, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WM_SETTINGCHANGE,
+    HICON, WM_APP, WM_CREATE, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WM_SETTINGCHANGE,
 };
 use windows::core::w;
 
@@ -36,6 +36,10 @@ impl Drop for App {
 }
 
 impl WinApp for App {
+    fn get_name(&self) -> String {
+        "LnkMenu".to_string()
+    }
+
     fn handle_message(&mut self, window: HWND, msg: u32, l_param: LPARAM, _: WPARAM) -> bool {
         match msg {
             WM_APP_CREATE => {
@@ -67,7 +71,7 @@ impl WinApp for App {
 
 impl App {
     fn new() -> Self {
-        enable_dark_mode_for_menus();
+
         /* для корректной работы SHGetFileInfoW и ShellExecuteW */
         unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.unwrap();
 
@@ -112,5 +116,5 @@ impl App {
 
 fn main() {
     let app = App::new();
-    run_app(app, w!("LnkMenu"), w!("LnkMenuWindow"));
+    run_app(app);
 }

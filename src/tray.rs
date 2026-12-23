@@ -1,6 +1,6 @@
 use crate::{WM_TRAY_ICON, util};
 use std::mem::zeroed;
-use util::to_w_str;
+use util::w_string;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
@@ -21,7 +21,7 @@ pub(crate) fn create_tray_icon(window: HWND, icon: HICON, tip: &str) {
     nid.uCallbackMessage = WM_TRAY_ICON;
     nid.hIcon = icon;
 
-    let t_text = to_w_str(tip);
+    let t_text = w_string(tip);
     let t_len = t_text.len().min(nid.szTip.len());
     nid.szTip[..t_len].copy_from_slice(&t_text[..t_len]);
 

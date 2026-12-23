@@ -5,17 +5,14 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
-    BITMAPINFO, BITMAPINFOHEADER,
-    BI_RGB, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush,
     DIB_RGB_COLORS, DeleteDC, DeleteObject, FillRect, GetDC, HBITMAP, HGDIOBJ, ReleaseDC,
     SelectObject,
 };
 use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-use windows::Win32::UI::HiDpi::{
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
-};
+use windows::Win32::UI::Controls::{ICC_WIN95_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx};
 use windows::Win32::UI::Shell::{
     SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGetFileInfoW, ShellExecuteW,
 };
@@ -24,8 +21,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCSTR, PCWSTR, w};
 
-pub(crate) fn to_w_str(s: &str) -> Vec<u16> {
-    OsStr::new(s)
+pub(crate) fn w_string<S: AsRef<str>>(s: S) -> Vec<u16> {
+    OsStr::new(s.as_ref())
         .encode_wide()
         .chain(std::iter::once(0))
         .collect()
@@ -47,7 +44,7 @@ pub(crate) fn shell_execute(window: HWND, command: &str, file: impl AsRef<Path>)
     unsafe {
         ShellExecuteW(
             Some(window),
-            PCWSTR(to_w_str(command).as_ptr()),
+            PCWSTR(w_string(command).as_ptr()),
             PCWSTR(file.as_ptr()),
             PCWSTR::null(),
             PCWSTR::null(),
@@ -167,7 +164,7 @@ pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
 
         let s = path.to_str()?;
         let res = SHGetFileInfoW(
-            PCWSTR(to_w_str(s).as_ptr()),
+            PCWSTR(w_string(s).as_ptr()),
             FILE_ATTRIBUTE_NORMAL,
             Some(&mut sfi),
             size_of::<SHFILEINFOW>() as u32,
@@ -230,9 +227,13 @@ pub(crate) fn exit_application() {
     unsafe { PostQuitMessage(0) };
 }
 
-/// Включаем четкий рендеринг для современных мониторов и Windows 10/11
-pub(crate) fn enable_modern_render() {
-    unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) }.unwrap()
+pub fn init_common_controls() {
+    let icc = INITCOMMONCONTROLSEX {
+        dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
+        dwICC: ICC_WIN95_CLASSES,
+    };
+
+    unsafe { InitCommonControlsEx(&icc).unwrap() }
 }
 
 /// Включает поддержку темной темы для стандартных Win32 контекстных меню в Windows 10/11

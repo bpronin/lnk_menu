@@ -1,5 +1,5 @@
 use crate::util;
-use crate::util::{exit_application, shell_execute, to_w_str};
+use crate::util::{exit_application, shell_execute, w_string};
 use std::collections::HashMap;
 use std::fs;
 use std::mem::zeroed;
@@ -188,7 +188,7 @@ fn add_menu_item(menu: HMENU, item_id: u32, title: &str, is_menu: bool) {
             menu,
             if is_menu { MF_POPUP } else { MF_STRING },
             item_id as usize,
-            PCWSTR(to_w_str(title).as_ptr()),
+            PCWSTR(w_string(title).as_ptr()),
         )
     }
     .unwrap();
