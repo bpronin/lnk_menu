@@ -5,3 +5,4 @@ edition = "2024"
 
 [dependencies]
 sysinfo = "0.40.5"
+cargo_toml = "1.0.1"

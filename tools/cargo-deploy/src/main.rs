@@ -2,33 +2,43 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{fs, thread};
-use sysinfo::System;
+use sysinfo::{ProcessesToUpdate, System};
 
 const CARGO: &str = r"c:\Users\boris\.cargo\bin\cargo.exe";
-const PACKAGE: &str = "lnk_menu";
 const DESTINATION: &str = r"C:\opt\lnkmenu";
 
 fn main() {
+    println!("Deploying release ...");
+
     let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
         .parent()
         .unwrap()
         .to_path_buf();
+
+    let package = cargo_toml::Manifest::from_path(workspace.join("Cargo.toml"))
+        .unwrap()
+        .package
+        .unwrap()
+        .name;
+
+    let binary = format!("{package}.exe");
     let source_dir = workspace.join("target").join("release");
     let destination_dir = PathBuf::from(DESTINATION);
-    let binary = format!("{PACKAGE}.exe");
 
-    build(&workspace);
-    let want_restart = stop_process(&binary);
+    build(&workspace).unwrap();
+    let want_restart = stop_process(&binary).unwrap();
     deploy(&source_dir, &destination_dir, &binary);
     if want_restart {
         launch(&destination_dir, &binary);
     }
+
+    println!("\x1b[92mFinished\x1b[0m `deploy`");
 }
 
-fn build(workspace: &PathBuf) {
-    println!("Building release...");
+fn build(workspace: &PathBuf) -> Result<(), Box<dyn std::error::Error>> {
+    println!("Building ...");
 
     let status = Command::new(CARGO)
         .args(["build", "--release"])
@@ -36,56 +46,60 @@ fn build(workspace: &PathBuf) {
         .status()
         .expect("Failed to execute cargo build");
 
-    if !status.success() {
-        panic!("Build failed: {status}");
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("Build failed: {status}").into())
     }
 }
 
-fn stop_process(name: &str) -> bool {
-    println!("Stopping process: {name}");
+fn stop_process(name: &str) -> Result<bool, Box<dyn std::error::Error>> {
+    let mut system = System::new()?;
+    system.refresh_processes(ProcessesToUpdate::All, true);
 
-    let mut want_restart = false;
-    let mut system = System::new_all().unwrap();
-    system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    let processes: Vec<_> = system
+        .processes()
+        .values()
+        .filter(|p| p.name().to_string_lossy().eq_ignore_ascii_case(name))
+        .collect();
 
-    // Terminate all processes with matching executable name.
-    for process in system.processes().values() {
-        if process.name().to_string_lossy().eq_ignore_ascii_case(name) {
-            if process.kill() {
-                println!("Terminated PID {}", process.pid());
-            } else {
-                panic!("Failed to terminate PID {}", process.pid());
-            }
-            want_restart = true;
-        }
+    if processes.is_empty() {
+        return Ok(false);
     }
 
-    // Wait until all matching processes exit.
+    println!("Stopping process: {name}");
+
+    for process in processes {
+        if !process.kill() {
+            return Err(format!("Failed to terminate PID {}", process.pid()).into());
+        }
+
+        println!("    Terminated PID {}", process.pid());
+    }
+
     let deadline = Instant::now() + Duration::from_secs(10);
 
     loop {
-        system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        system.refresh_processes(ProcessesToUpdate::All, true);
 
-        let running = system
+        if !system
             .processes()
             .values()
-            .any(|process| process.name().to_string_lossy().eq_ignore_ascii_case(name));
-
-        if !running {
-            break;
+            .any(|p| p.name().to_string_lossy().eq_ignore_ascii_case(name))
+        {
+            return Ok(true);
         }
 
         if Instant::now() >= deadline {
-            panic!("Timed out waiting for process termination");
+            return Err("Timed out waiting for process termination".into());
         }
 
         thread::sleep(Duration::from_millis(100));
     }
-    want_restart
 }
 
 fn deploy(source_dir: &PathBuf, destination_dir: &PathBuf, binary: &str) {
-    println!("Deploying...");
+    println!("Deploying to: {}", destination_dir.display());
 
     let source = source_dir.join(&binary);
     if !source.exists() {
@@ -99,7 +113,7 @@ fn deploy(source_dir: &PathBuf, destination_dir: &PathBuf, binary: &str) {
 }
 
 fn launch(destination_dir: &PathBuf, binary: &str) {
-    println!("Launching...");
+    println!("Launching: {}", binary);
 
     let executable = destination_dir.join(&binary);
     Command::new(&executable)
