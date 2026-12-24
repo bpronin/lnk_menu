@@ -1,29 +1,26 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use crate::app::{WM_APP_CREATE, WM_APP_EDIT_SETTINGS, WM_APP_TRAY_ICON, WinMsgHandler, run_app};
+use crate::settings::SETTINGS_FILE_NAME;
 use crate::util::create_dir_recursively;
-use crate::win_api::{WM_APP_CREATE, WM_TRAY_ICON, WinMsgHandler, run_main};
+use app::{is_light_theme, post_quit_message};
 use res::create_hamburger_icon;
 use settings::AppSettings;
 use std::cell::RefCell;
-use std::path::Path;
-use win_api::is_light_theme;
-use win_api::{
-    create_tray_icon, destroy_tray_icon, post_quit_message, replace_tray_icon, shell_execute,
-};
+use tray::{create_tray_icon, destroy_tray_icon, replace_tray_icon};
+use util::shell_execute;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    HICON, WM_APP, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WM_SETTINGCHANGE,
+    HICON, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WM_SETTINGCHANGE,
 };
-use crate::settings::SETTINGS_FILE_NAME;
 
+mod app;
 mod menu;
 mod res;
 mod settings;
 mod shortcut;
+mod tray;
 mod util;
-mod win_api;
-
-pub(crate) const WM_EDIT_SETTINGS: u32 = WM_APP + 10;
 
 struct App {
     settings: RefCell<AppSettings>,
@@ -38,11 +35,11 @@ impl WinMsgHandler for App {
                 create_tray_icon(window, self.app_icon, "Shortcuts menu");
                 true
             }
-            WM_EDIT_SETTINGS => {
+            WM_APP_EDIT_SETTINGS => {
                 self.on_edit_settings(window);
                 true
             }
-            WM_TRAY_ICON => {
+            WM_APP_TRAY_ICON => {
                 let event = (l_param.0 & 0xFFFF) as u32;
                 if event == WM_RBUTTONUP {
                     self.on_tray_r_button_click(window);
@@ -120,11 +117,12 @@ impl App {
     }
 
     fn on_edit_settings(&self, window: HWND) {
+        // unsafe { let _ = ShowWindow(window, SW_SHOW); }
         shell_execute(window, "open", SETTINGS_FILE_NAME);
     }
 }
 
 fn main() {
     let app = App::new();
-    run_main("LnkMenu", app);
+    run_app("LnkMenu", app);
 }
