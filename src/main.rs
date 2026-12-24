@@ -4,6 +4,7 @@ use crate::util::create_dir_recursively;
 use crate::win_api::{WM_APP_CREATE, WM_TRAY_ICON, WinMsgHandler, run_main};
 use res::create_hamburger_icon;
 use settings::AppSettings;
+use std::cell::RefCell;
 use win_api::is_light_theme;
 use win_api::{
     create_tray_icon, destroy_tray_icon, exit_application, replace_tray_icon, shell_execute,
@@ -21,7 +22,7 @@ mod util;
 mod win_api;
 
 struct App {
-    settings: AppSettings,
+    settings: RefCell<AppSettings>,
     app_icon: HICON,
     is_light_theme: bool,
 }
@@ -66,22 +67,25 @@ impl App {
             create_dir_recursively(path);
         }
         Self {
-            settings,
+            settings: RefCell::new(settings),
             app_icon,
             is_light_theme,
         }
     }
 
     fn on_tray_r_button_click(&self, window: HWND) {
-        let paths = &self.settings.shortcuts_root_paths;
+        let settings = &self.settings.replace(AppSettings::load_or_default());
+
+        let paths = &settings.shortcuts_root_paths;
         for path in paths {
             create_dir_recursively(path);
         }
-        menu::show_shortcuts_menu(window, paths, self.settings.show_shortcut_icons);
+        menu::show_shortcuts_menu(window, paths, settings.show_shortcut_icons);
     }
 
     fn on_tray_l_button_click(&self, window: HWND) {
-        let settings = &self.settings;
+        let settings = &self.settings.replace(AppSettings::load_or_default());
+
         if settings.tray_left_click_explore {
             let paths = &settings.shortcuts_root_paths;
             for path in paths {
@@ -98,11 +102,11 @@ impl App {
     }
 
     fn on_theme_changed(&mut self, window: HWND) {
-        let new_is_light = is_light_theme();
-        if new_is_light != self.is_light_theme {
-            self.is_light_theme = new_is_light;
+        let is_light_theme = is_light_theme();
+        if is_light_theme != self.is_light_theme {
+            self.is_light_theme = is_light_theme;
             let old_icon = self.app_icon;
-            self.app_icon = create_hamburger_icon(new_is_light);
+            self.app_icon = create_hamburger_icon(is_light_theme);
             replace_tray_icon(window, old_icon, self.app_icon);
         }
     }
