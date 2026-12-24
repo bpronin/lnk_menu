@@ -1,9 +1,9 @@
+use crate::WM_APP_TRAY_ICON;
 use std::mem::zeroed;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW};
 use windows::Win32::UI::WindowsAndMessaging::HICON;
 use windows::core::{Free, HSTRING};
-use crate::app::WM_APP_TRAY_ICON;
 
 const ID_TRAY_ICON: u32 = 1001;
 

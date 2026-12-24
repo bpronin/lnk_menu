@@ -1,7 +1,7 @@
-use crate::app::WM_APP_EDIT_SETTINGS;
-use crate::app::{post_quit_message, send_message};
 use crate::shortcut::get_shortcut_bitmap;
 use crate::util::shell_execute;
+use crate::window::send_message;
+use crate::{window, WM_APP_EDIT_SETTINGS, WM_APP_EXIT};
 use std::collections::HashMap;
 use std::fs;
 use std::mem::zeroed;
@@ -10,6 +10,7 @@ use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::{HBITMAP, HGDIOBJ};
 use windows::Win32::UI::WindowsAndMessaging::{AppendMenuW, CreatePopupMenu, GetCursorPos, HMENU, MENUINFO, MENUITEMINFOW, MFS_DISABLED, MFS_ENABLED, MF_POPUP, MF_SEPARATOR, MF_STRING, MIIM_BITMAP, MIIM_STATE, MIM_STYLE, MNS_CHECKORBMP, SetForegroundWindow, SetMenuInfo, SetMenuItemInfoW, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD, TrackPopupMenuEx};
 use windows::core::{Free, HSTRING, PCWSTR};
+use window::destroy_window;
 
 const ID_MENU_EXIT: u32 = 2000;
 const ID_MENU_EDIT_SETTINGS: u32 = 2001;
@@ -39,7 +40,7 @@ pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_paths: &[PathBuf], sho
     if selected_id == ID_MENU_EDIT_SETTINGS {
         send_message(window, WM_APP_EDIT_SETTINGS, None, None);
     } else if selected_id == ID_MENU_EXIT {
-        post_quit_message();
+        send_message(window, WM_APP_EXIT, None, None);
     } else if let Some(command) = state.shortcut_commands.get(&selected_id) {
         shell_execute(window, "open", command);
     }
