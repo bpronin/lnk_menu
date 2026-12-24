@@ -4,20 +4,22 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
-const SETTINGS_FILE_NAME: &str = "settings.json";
+const SETTINGS_FILE_NAME: &str = "settings.toml";
 const DEFAULT_SHORTCUTS_DIR: &str = "menu_data";
 
 #[derive(Debug)]
 pub(crate) enum SettingsError {
     Io(io::Error),
-    Serde(serde_json::Error),
+    Serde(toml::de::Error),
+    Serialize(toml::ser::Error),
 }
 
 impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(e) => write!(f, "settings I/O error: {e}"),
-            Self::Serde(e) => write!(f, "settings JSON error: {e}"),
+            Self::Serde(e) => write!(f, "settings TOML error: {e}"),
+            Self::Serialize(e) => write!(f, "settings TOML error: {e}"),
         }
     }
 }
@@ -28,17 +30,21 @@ impl From<io::Error> for SettingsError {
     }
 }
 
-impl From<serde_json::Error> for SettingsError {
-    fn from(value: serde_json::Error) -> Self {
+impl From<toml::de::Error> for SettingsError {
+    fn from(value: toml::de::Error) -> Self {
         Self::Serde(value)
+    }
+}
+
+impl From<toml::ser::Error> for SettingsError {
+    fn from(value: toml::ser::Error) -> Self {
+        Self::Serialize(value)
     }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct AppSettings {
-    #[serde(default)]
     pub(crate) shortcuts_root_path: PathBuf,
-    #[serde(default)]
     pub(crate) show_shortcut_icons: bool,
 }
 
@@ -62,19 +68,12 @@ impl AppSettings {
 
     pub(crate) fn load() -> Result<Self, SettingsError> {
         let content = fs::read_to_string(SETTINGS_FILE_NAME)?;
-        Ok(serde_json::from_str(&content)?)
+        Ok(toml::from_str(&content)?)
     }
 
     pub(crate) fn save(&self) -> Result<(), SettingsError> {
-        let json = serde_json::to_string_pretty(self)?;
-        fs::write(SETTINGS_FILE_NAME, json)?;
+        let toml = toml::to_string_pretty(self)?;
+        fs::write(SETTINGS_FILE_NAME, toml)?;
         Ok(())
     }
 }
-
-// fn get_settings_path() -> PathBuf {
-//     std::env::current_exe()
-//         .ok()
-//         .and_then(|p| p.parent().map(|dir| dir.join("settings.json")))
-//         .unwrap_or_else(|| PathBuf::from("settings.json"))
-// }
