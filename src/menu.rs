@@ -1,29 +1,25 @@
 use crate::shortcut::get_shortcut_bitmap;
-use crate::util::{exit_application, shell_execute};
+use crate::win_api;
+use crate::win_api::{exit_application, shell_execute};
 use std::collections::HashMap;
 use std::fs;
-use std::mem::zeroed;
 use std::path::{Path, PathBuf};
-use windows::Win32::Foundation::{HWND, POINT};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{HBITMAP, HGDIOBJ};
-use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, GetCursorPos, HMENU, MENUINFO, MENUITEMINFOW, MF_POPUP,
-    MF_SEPARATOR, MF_STRING, MFS_DISABLED, MFS_ENABLED, MIIM_BITMAP, MIIM_STATE, MIM_STYLE,
-    MNS_CHECKORBMP, SetForegroundWindow, SetMenuInfo, SetMenuItemInfoW, TPM_BOTTOMALIGN,
-    TPM_LEFTALIGN, TPM_RETURNCMD, TrackPopupMenuEx,
-};
-use windows::core::{Free, HSTRING, PCWSTR};
+use windows::Win32::UI::WindowsAndMessaging::HMENU;
+use windows::core::Free;
+use win_api::{add_menu_item, add_menu_separator, create_menu, destroy_menu, set_menu_item_enabled, set_menu_item_icon, show_menu};
 
 const ID_MENU_EXIT: u32 = 2000;
 const ID_MENU_SHORTCUT_START: u32 = 3000;
 
 #[derive(Default)]
-struct MenuState {
+struct ShortcutData {
     shortcut_commands: HashMap<u32, PathBuf>,
     icon_bitmaps: Vec<HBITMAP>,
 }
 
-impl Drop for MenuState {
+impl Drop for ShortcutData {
     fn drop(&mut self) {
         for bitmap in self.icon_bitmaps.drain(..) {
             unsafe { HGDIOBJ(bitmap.0).free() }
@@ -32,7 +28,7 @@ impl Drop for MenuState {
 }
 
 pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_path: &Path, show_icons: bool) {
-    let mut state = MenuState::default();
+    let mut state = ShortcutData::default();
 
     let menu = create_shortcuts_menu(shortcuts_path, show_icons, &mut state);
 
@@ -46,7 +42,7 @@ pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_path: &Path, show_icon
     destroy_menu(menu);
 }
 
-fn create_shortcuts_menu(path: &Path, show_icons: bool, mut state: &mut MenuState) -> HMENU {
+fn create_shortcuts_menu(path: &Path, show_icons: bool, mut state: &mut ShortcutData) -> HMENU {
     let menu = create_menu();
 
     let mut next_id = ID_MENU_SHORTCUT_START;
@@ -64,7 +60,7 @@ fn add_shortcut_items(
     menu: HMENU,
     path: &Path,
     show_icons: bool,
-    state: &mut MenuState,
+    state: &mut ShortcutData,
     next_id: &mut u32,
 ) -> usize {
     let Ok(entries) = fs::read_dir(path) else {
@@ -129,81 +125,4 @@ fn add_shortcut_items(
     }
 
     added_count
-}
-
-fn create_menu() -> HMENU {
-    unsafe {
-        let handle = CreatePopupMenu().unwrap();
-
-        /* Убираем лишний отступ под чекбоксы в меню, оставляя место только под иконки */
-        let mut mi: MENUINFO = zeroed();
-
-        mi.cbSize = size_of::<MENUINFO>() as u32;
-        mi.fMask = MIM_STYLE;
-        mi.dwStyle = MNS_CHECKORBMP;
-
-        SetMenuInfo(handle, &mi).unwrap();
-
-        handle
-    }
-}
-
-fn destroy_menu(mut menu: HMENU) {
-    unsafe { menu.free() }
-}
-
-fn show_menu(menu: HMENU, window: HWND) -> u32 {
-    unsafe {
-        let mut pt: POINT = zeroed();
-        GetCursorPos(&mut pt).unwrap();
-
-        /* Обязательно выводим окно на передний план, иначе меню не закроется при клике мимо */
-        SetForegroundWindow(window).unwrap();
-
-        TrackPopupMenuEx(
-            menu,
-            (TPM_LEFTALIGN | TPM_BOTTOMALIGN | TPM_RETURNCMD).0,
-            pt.x,
-            pt.y,
-            window,
-            None,
-        )
-        .0 as u32
-    }
-}
-
-fn add_menu_item(menu: HMENU, item_id: u32, title: &str, is_menu: bool) {
-    unsafe {
-        AppendMenuW(
-            menu,
-            if is_menu { MF_POPUP } else { MF_STRING },
-            item_id as usize,
-            &HSTRING::from(title),
-        )
-    }
-    .unwrap();
-}
-
-fn add_menu_separator(menu: HMENU) {
-    unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()) }.unwrap();
-}
-
-fn set_menu_item_icon(menu: HMENU, item_id: u32, bitmap: HBITMAP) {
-    let mut mii: MENUITEMINFOW = unsafe { zeroed() };
-
-    mii.cbSize = size_of::<MENUITEMINFOW>() as u32;
-    mii.fMask = MIIM_BITMAP;
-    mii.hbmpItem = bitmap;
-
-    unsafe { SetMenuItemInfoW(menu, item_id, false, &mii) }.unwrap()
-}
-
-fn set_menu_item_enabled(menu: HMENU, item_id: u32, enabled: bool) {
-    let mut mii: MENUITEMINFOW = unsafe { zeroed() };
-
-    mii.cbSize = size_of::<MENUITEMINFOW>() as u32;
-    mii.fMask = MIIM_STATE;
-    mii.fState = if enabled { MFS_ENABLED } else { MFS_DISABLED };
-
-    unsafe { SetMenuItemInfoW(menu, item_id, false, &mii) }.unwrap()
 }
