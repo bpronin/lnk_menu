@@ -5,14 +5,16 @@ use crate::win_api::{WM_APP_CREATE, WM_TRAY_ICON, WinMsgHandler, run_main};
 use res::create_hamburger_icon;
 use settings::AppSettings;
 use std::cell::RefCell;
+use std::path::Path;
 use win_api::is_light_theme;
 use win_api::{
-    create_tray_icon, destroy_tray_icon, exit_application, replace_tray_icon, shell_execute,
+    create_tray_icon, destroy_tray_icon, post_quit_message, replace_tray_icon, shell_execute,
 };
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    HICON, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WM_SETTINGCHANGE,
+    HICON, WM_APP, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WM_SETTINGCHANGE,
 };
+use crate::settings::SETTINGS_FILE_NAME;
 
 mod menu;
 mod res;
@@ -20,6 +22,8 @@ mod settings;
 mod shortcut;
 mod util;
 mod win_api;
+
+pub(crate) const WM_EDIT_SETTINGS: u32 = WM_APP + 10;
 
 struct App {
     settings: RefCell<AppSettings>,
@@ -32,6 +36,10 @@ impl WinMsgHandler for App {
         match msg {
             WM_APP_CREATE => {
                 create_tray_icon(window, self.app_icon, "Shortcuts menu");
+                true
+            }
+            WM_EDIT_SETTINGS => {
+                self.on_edit_settings(window);
                 true
             }
             WM_TRAY_ICON => {
@@ -49,7 +57,7 @@ impl WinMsgHandler for App {
             }
             WM_DESTROY => {
                 destroy_tray_icon(window, self.app_icon);
-                exit_application();
+                post_quit_message();
                 true
             }
             _ => false,
@@ -109,6 +117,10 @@ impl App {
             self.app_icon = create_hamburger_icon(is_light_theme);
             replace_tray_icon(window, old_icon, self.app_icon);
         }
+    }
+
+    fn on_edit_settings(&self, window: HWND) {
+        shell_execute(window, "open", SETTINGS_FILE_NAME);
     }
 }
 

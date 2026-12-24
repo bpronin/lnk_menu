@@ -2,6 +2,7 @@ use std::mem::zeroed;
 use std::path::Path;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{GetStockObject, HBITMAP, HBRUSH, WHITE_BRUSH};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::Controls::{ICC_WIN95_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx};
@@ -19,7 +20,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
     TrackPopupMenuEx, TranslateMessage, WM_APP, WM_NCDESTROY, WM_SETTINGCHANGE, WNDCLASSW,
 };
 use windows::core::{Free, HSTRING, PCSTR, PCWSTR, w};
-use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED, CoUninitialize};
 
 pub const WM_APP_CREATE: u32 = WM_APP + 1;
 pub const WM_TRAY_ICON: u32 = WM_APP + 2;
@@ -162,7 +162,16 @@ extern "system" fn wnd_proc<T: WinMsgHandler>(
     }
 }
 
-pub(crate) fn exit_application() {
+pub(crate) fn send_message(
+    window: HWND,
+    message: u32,
+    w_param: Option<WPARAM>,
+    l_param: Option<LPARAM>,
+) {
+    unsafe { SendMessageW(window, message, w_param, l_param) };
+}
+
+pub(crate) fn post_quit_message() {
     unsafe { PostQuitMessage(0) };
 }
 

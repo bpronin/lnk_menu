@@ -2,9 +2,9 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-const SETTINGS_FILE_NAME: &str = "settings.toml";
+pub(crate) const SETTINGS_FILE_NAME: &str = "settings.toml";
 static DEFAULT_SHORTCUTS_DIRS: [&str; 2] = ["shortcuts", "c:\\Users\\Public\\Desktop"];
 
 #[derive(Debug)]

@@ -1,16 +1,20 @@
 use crate::shortcut::get_shortcut_bitmap;
-use crate::win_api;
-use crate::win_api::{exit_application, shell_execute};
+use crate::win_api::{post_quit_message, send_message, shell_execute};
+use crate::{WM_EDIT_SETTINGS, win_api};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use win_api::{
+    add_menu_item, add_menu_separator, create_menu, destroy_menu, set_menu_item_enabled,
+    set_menu_item_icon, show_menu,
+};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{HBITMAP, HGDIOBJ};
 use windows::Win32::UI::WindowsAndMessaging::HMENU;
 use windows::core::Free;
-use win_api::{add_menu_item, add_menu_separator, create_menu, destroy_menu, set_menu_item_enabled, set_menu_item_icon, show_menu};
 
 const ID_MENU_EXIT: u32 = 2000;
+const ID_MENU_EDIT_SETTINGS: u32 = 2001;
 const ID_MENU_SHORTCUT_START: u32 = 3000;
 
 #[derive(Default)]
@@ -33,8 +37,11 @@ pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_paths: &[PathBuf], sho
     let menu = create_shortcuts_menu(shortcuts_paths, show_icons, &mut state);
 
     let selected_id = show_menu(menu, window);
-    if selected_id == ID_MENU_EXIT {
-        exit_application();
+
+    if selected_id == ID_MENU_EDIT_SETTINGS {
+        send_message(window, WM_EDIT_SETTINGS, None, None);
+    } else if selected_id == ID_MENU_EXIT {
+        post_quit_message();
     } else if let Some(command) = state.shortcut_commands.get(&selected_id) {
         shell_execute(window, "open", command);
     }
@@ -65,11 +72,7 @@ pub(crate) fn show_explore_roots_menu(window: HWND, shortcuts_paths: &[PathBuf])
     destroy_menu(menu);
 }
 
-fn create_shortcuts_menu(
-    paths: &[PathBuf],
-    show_icons: bool,
-    data: &mut ShortcutData,
-) -> HMENU {
+fn create_shortcuts_menu(paths: &[PathBuf], show_icons: bool, data: &mut ShortcutData) -> HMENU {
     let menu = create_menu();
 
     let mut next_id = ID_MENU_SHORTCUT_START;
@@ -77,6 +80,7 @@ fn create_shortcuts_menu(
         add_shortcut_items(menu, path, show_icons, data, &mut next_id);
         add_menu_separator(menu);
     }
+    add_menu_item(menu, ID_MENU_EDIT_SETTINGS, "Settings", false);
     add_menu_item(menu, ID_MENU_EXIT, "Exit", false);
 
     menu
