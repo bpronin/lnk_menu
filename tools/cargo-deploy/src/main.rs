@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 use std::{fs, thread};
 use sysinfo::{ProcessesToUpdate, System};
 
-const CARGO: &str = r"c:\Users\boris\.cargo\bin\cargo.exe";
 const DESTINATION: &str = r"C:\opt\lnkmenu";
 
 fn main() {
@@ -40,7 +39,11 @@ fn main() {
 fn build(workspace: &PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     println!("Building ...");
 
-    let status = Command::new(CARGO)
+    let cargo = PathBuf::from(env!("CARGO_HOME"))
+        .join("bin")
+        .join("cargo.exe");
+
+    let status = Command::new(cargo)
         .args(["build", "--release"])
         .current_dir(workspace)
         .status()
