@@ -62,7 +62,9 @@ impl App {
         let is_light_theme = is_light_theme();
         let app_icon = create_hamburger_icon(is_light_theme);
 
-        create_dir_recursively(&settings.shortcuts_root_path);
+        for path in &settings.shortcuts_root_paths {
+            create_dir_recursively(path);
+        }
         Self {
             settings,
             app_icon,
@@ -71,15 +73,23 @@ impl App {
     }
 
     fn on_tray_r_button_click(&self, window: HWND) {
-        let path = &self.settings.shortcuts_root_path;
-        create_dir_recursively(path);
-        menu::show_shortcuts_menu(window, path, self.settings.show_shortcut_icons);
+        let paths = &self.settings.shortcuts_root_paths;
+        for path in paths {
+            create_dir_recursively(path);
+        }
+        menu::show_shortcuts_menu(window, paths, self.settings.show_shortcut_icons);
     }
 
     fn on_tray_l_button_click(&self, window: HWND) {
-        let path = &self.settings.shortcuts_root_path;
-        create_dir_recursively(path);
-        shell_execute(window, "explore", path);
+        let paths = &self.settings.shortcuts_root_paths;
+        for path in paths {
+            create_dir_recursively(path);
+        }
+        match paths.as_slice() {
+            [] => {}
+            [path] => shell_execute(window, "explore", path),
+            _ => menu::show_explore_roots_menu(window, paths),
+        }
     }
 
     fn on_theme_changed(&mut self, window: HWND) {

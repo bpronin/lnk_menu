@@ -27,10 +27,10 @@ impl Drop for ShortcutData {
     }
 }
 
-pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_path: &Path, show_icons: bool) {
+pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_paths: &[PathBuf], show_icons: bool) {
     let mut state = ShortcutData::default();
 
-    let menu = create_shortcuts_menu(shortcuts_path, show_icons, &mut state);
+    let menu = create_shortcuts_menu(shortcuts_paths, show_icons, &mut state);
 
     let selected_id = show_menu(menu, window);
     if selected_id == ID_MENU_EXIT {
@@ -42,12 +42,39 @@ pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_path: &Path, show_icon
     destroy_menu(menu);
 }
 
-fn create_shortcuts_menu(path: &Path, show_icons: bool, mut state: &mut ShortcutData) -> HMENU {
+pub(crate) fn show_explore_roots_menu(window: HWND, shortcuts_paths: &[PathBuf]) {
+    let menu = create_menu();
+    let mut roots = HashMap::new();
+
+    for (index, path) in shortcuts_paths.iter().enumerate() {
+        let id = ID_MENU_SHORTCUT_START + index as u32;
+        let title = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| path.display().to_string());
+        add_menu_item(menu, id, &title, false);
+        roots.insert(id, path.clone());
+    }
+
+    let selected_id = show_menu(menu, window);
+    if let Some(path) = roots.get(&selected_id) {
+        shell_execute(window, "explore", path);
+    }
+
+    destroy_menu(menu);
+}
+
+fn create_shortcuts_menu(
+    paths: &[PathBuf],
+    show_icons: bool,
+    data: &mut ShortcutData,
+) -> HMENU {
     let menu = create_menu();
 
     let mut next_id = ID_MENU_SHORTCUT_START;
-    let added_count = add_shortcut_items(menu, path, show_icons, &mut state, &mut next_id);
-    if added_count > 0 {
+    for path in paths {
+        add_shortcut_items(menu, path, show_icons, data, &mut next_id);
         add_menu_separator(menu);
     }
     add_menu_item(menu, ID_MENU_EXIT, "Exit", false);
@@ -55,12 +82,11 @@ fn create_shortcuts_menu(path: &Path, show_icons: bool, mut state: &mut Shortcut
     menu
 }
 
-/// Рекурсивно строит HMENU из каталогов и файлов *.lnk
 fn add_shortcut_items(
     menu: HMENU,
     path: &Path,
     show_icons: bool,
-    state: &mut ShortcutData,
+    data: &mut ShortcutData,
     next_id: &mut u32,
 ) -> usize {
     let Ok(entries) = fs::read_dir(path) else {
@@ -93,7 +119,7 @@ fn add_shortcut_items(
         let sub_item_id = sub_menu.0 as u32;
         let title = sub_dir.file_name().unwrap_or_default().to_string_lossy();
 
-        if add_shortcut_items(sub_menu, &sub_dir, show_icons, state, next_id) > 0 {
+        if add_shortcut_items(sub_menu, &sub_dir, show_icons, data, next_id) > 0 {
             add_menu_item(menu, sub_item_id, &title, true);
         } else {
             destroy_menu(sub_menu);
@@ -113,13 +139,13 @@ fn add_shortcut_items(
 
         add_menu_item(menu, current_id, &title, false);
 
-        state.shortcut_commands.insert(current_id, lnk.clone());
+        data.shortcut_commands.insert(current_id, lnk.clone());
         added_count += 1;
 
         if show_icons {
             if let Some(bitmap) = get_shortcut_bitmap(&lnk) {
                 set_menu_item_icon(menu, current_id, bitmap);
-                state.icon_bitmaps.push(bitmap);
+                data.icon_bitmaps.push(bitmap);
             }
         }
     }

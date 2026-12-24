@@ -5,7 +5,7 @@ use std::io;
 use std::path::PathBuf;
 
 const SETTINGS_FILE_NAME: &str = "settings.toml";
-const DEFAULT_SHORTCUTS_DIR: &str = "menu_data";
+static DEFAULT_SHORTCUTS_DIRS: [&str; 2] = ["shortcuts", "c:\\Users\\Public\\Desktop"];
 
 #[derive(Debug)]
 pub(crate) enum SettingsError {
@@ -44,14 +44,14 @@ impl From<toml::ser::Error> for SettingsError {
 
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct AppSettings {
-    pub(crate) shortcuts_root_path: PathBuf,
+    pub(crate) shortcuts_root_paths: Vec<PathBuf>,
     pub(crate) show_shortcut_icons: bool,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            shortcuts_root_path: PathBuf::from(DEFAULT_SHORTCUTS_DIR),
+            shortcuts_root_paths: DEFAULT_SHORTCUTS_DIRS.iter().map(PathBuf::from).collect(),
             show_shortcut_icons: false,
         }
     }
