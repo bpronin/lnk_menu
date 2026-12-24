@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use crate::util::create_dir_recursively;
-use crate::win_api::{WinMsgHandler, WM_APP_CREATE, WM_TRAY_ICON, run_main};
+use crate::win_api::{WM_APP_CREATE, WM_TRAY_ICON, WinMsgHandler, run_main};
 use res::create_hamburger_icon;
 use settings::AppSettings;
 use win_api::is_light_theme;
@@ -81,14 +81,19 @@ impl App {
     }
 
     fn on_tray_l_button_click(&self, window: HWND) {
-        let paths = &self.settings.shortcuts_root_paths;
-        for path in paths {
-            create_dir_recursively(path);
-        }
-        match paths.as_slice() {
-            [] => {}
-            [path] => shell_execute(window, "explore", path),
-            _ => menu::show_explore_roots_menu(window, paths),
+        let settings = &self.settings;
+        if settings.tray_left_click_explore {
+            let paths = &settings.shortcuts_root_paths;
+            for path in paths {
+                create_dir_recursively(path);
+            }
+            match paths.as_slice() {
+                [] => {}
+                [path] => shell_execute(window, "explore", path),
+                _ => menu::show_explore_roots_menu(window, paths),
+            }
+        } else {
+            self.on_tray_r_button_click(window);
         }
     }
 
