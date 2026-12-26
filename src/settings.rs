@@ -46,7 +46,7 @@ impl From<toml::ser::Error> for SettingsError {
 pub(crate) struct AppSettings {
     pub(crate) shortcuts_root_paths: Vec<PathBuf>,
     pub(crate) show_shortcut_icons: bool,
-    pub(crate) tray_left_click_explore: bool,
+    pub(crate) tray_left_click_action: Option<TrayClickAction>,
 }
 
 impl Default for AppSettings {
@@ -54,7 +54,7 @@ impl Default for AppSettings {
         Self {
             shortcuts_root_paths: DEFAULT_SHORTCUTS_DIRS.iter().map(PathBuf::from).collect(),
             show_shortcut_icons: false,
-            tray_left_click_explore: true,
+            tray_left_click_action: Some(TrayClickAction::ShowMenu),
         }
     }
 }
@@ -80,9 +80,9 @@ impl AppSettings {
     }
 }
 
-// enum LeftClickAction {
-//     None,
-//     ShowMenu,
-//     ShowSettings,
-//     OpenExplorer
-// }
+#[derive(Serialize, Deserialize, Clone)]
+pub(crate) enum TrayClickAction {
+    ShowMenu,
+    EditSettings,
+    ExploreFolder,
+}

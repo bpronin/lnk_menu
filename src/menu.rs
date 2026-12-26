@@ -18,6 +18,8 @@ use windows::core::{Free, HSTRING, PCWSTR};
 
 const ID_MENU_EXIT: u32 = 2000;
 const ID_MENU_EDIT_SETTINGS: u32 = 2001;
+const ID_MENU_EXPLORE: u32 = 2002;
+
 const ID_MENU_SHORTCUT_START: u32 = 3000;
 
 #[derive(Default)]
@@ -54,6 +56,12 @@ pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_paths: &[PathBuf], sho
 
 pub(crate) fn show_explore_roots_menu(window: HWND, shortcuts_paths: &[PathBuf]) {
     let menu = create_menu();
+
+    add_menu_item(menu, ID_MENU_EXPLORE, "Folder to explore", false);
+    set_menu_item_enabled(menu, ID_MENU_EXPLORE, false);
+
+    add_menu_separator(menu);
+
     let mut roots = HashMap::new();
 
     for (index, path) in shortcuts_paths.iter().enumerate() {

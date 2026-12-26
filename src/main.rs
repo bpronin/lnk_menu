@@ -1,9 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use crate::settings::TrayClickAction;
 use crate::tray::{create_tray_icon, destroy_tray_icon};
-use crate::util::create_dir_recursively;
-use crate::window::{destroy_window, hide_window, show_window};
-use menu::show_shortcuts_menu;
+use crate::util::{ComGuard, create_dir_recursively};
+use crate::window::{destroy_window, hide_window};
+use TrayClickAction::{ExploreFolder, ShowMenu, EditSettings};
+use menu::{show_explore_roots_menu, show_shortcuts_menu};
 use res::create_hamburger_icon;
 use settings::AppSettings;
 use std::mem::zeroed;
@@ -11,7 +13,7 @@ use tray::replace_tray_icon;
 use util::shell_execute;
 use window::{enable_dark_mode_for_menus, is_light_theme};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+use windows::Win32::Graphics::Gdi::{GetStockObject, HBRUSH, WHITE_BRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetMessageW,
@@ -80,18 +82,12 @@ fn on_tray_r_button_click(window: HWND, state: &mut AppState) {
 fn on_tray_l_button_click(window: HWND, state: &mut AppState) {
     state.settings = AppSettings::load_or_default();
 
-    if state.settings.tray_left_click_explore {
-        let paths = &state.settings.shortcuts_root_paths;
-        for path in paths {
-            create_dir_recursively(path);
+    if let Some(action) = &state.settings.tray_left_click_action {
+        match action {
+            ShowMenu => on_tray_r_button_click(window, state),
+            EditSettings => edit_settings(window),
+            ExploreFolder => explore_shortcut_folder(window, &state),
         }
-        match paths.as_slice() {
-            [] => {}
-            [path] => shell_execute(window, "explore", path),
-            _ => menu::show_explore_roots_menu(window, paths),
-        }
-    } else {
-        on_tray_r_button_click(window, state);
     }
 }
 
@@ -107,10 +103,22 @@ fn on_theme_changed(window: HWND, state: &mut AppState) {
     }
 }
 
-fn on_edit_settings(window: HWND) {
+fn edit_settings(window: HWND) {
     // show_window(window);
     use crate::settings::SETTINGS_FILE_NAME;
     shell_execute(window, "open", SETTINGS_FILE_NAME);
+}
+
+fn explore_shortcut_folder(window: HWND, state: &AppState) {
+    let paths = &state.settings.shortcuts_root_paths;
+    for path in paths {
+        create_dir_recursively(path);
+    }
+    match paths.as_slice() {
+        [] => {}
+        [path] => shell_execute(window, "explore", path),
+        _ => show_explore_roots_menu(window, paths),
+    }
 }
 
 extern "system" fn wnd_proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -125,7 +133,7 @@ extern "system" fn wnd_proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                             destroy_window(window);
                         }
                         CMD_EDIT_SETTINGS => {
-                            on_edit_settings(window);
+                            edit_settings(window);
                         }
                         _ => {}
                     }
@@ -181,9 +189,9 @@ fn main() {
     window::init_common_controls();
     enable_dark_mode_for_menus();
 
-    unsafe {
-        CoInitializeEx(None, COINIT_APARTMENTTHREADED).unwrap();
+    let _com = ComGuard::init();
 
+    unsafe {
         let name = "LnkMenu";
         let window_name = HSTRING::from(name);
         let class_name = HSTRING::from(format!("{}Class", name));
@@ -196,7 +204,7 @@ fn main() {
             lpfnWndProc: Some(wnd_proc),
             // style: CS_HREDRAW | CS_VREDRAW,
             // hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
-            // hbrBackground: HBRUSH(GetStockObject(WHITE_BRUSH).0),
+            hbrBackground: HBRUSH(GetStockObject(WHITE_BRUSH).0),
             ..Default::default()
         };
 
@@ -231,7 +239,5 @@ fn main() {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
-
-        CoUninitialize()
     }
 }
