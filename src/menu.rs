@@ -1,16 +1,20 @@
 use crate::shortcut::get_shortcut_bitmap;
 use crate::util::shell_execute;
 use crate::window::send_message;
-use crate::{window, WM_APP_EDIT_SETTINGS, WM_APP_EXIT};
+use crate::{CMD_EDIT_SETTINGS, CMD_QUIT};
 use std::collections::HashMap;
 use std::fs;
 use std::mem::zeroed;
 use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::{HBITMAP, HGDIOBJ};
-use windows::Win32::UI::WindowsAndMessaging::{AppendMenuW, CreatePopupMenu, GetCursorPos, HMENU, MENUINFO, MENUITEMINFOW, MFS_DISABLED, MFS_ENABLED, MF_POPUP, MF_SEPARATOR, MF_STRING, MIIM_BITMAP, MIIM_STATE, MIM_STYLE, MNS_CHECKORBMP, SetForegroundWindow, SetMenuInfo, SetMenuItemInfoW, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD, TrackPopupMenuEx};
+use windows::Win32::UI::WindowsAndMessaging::{
+    AppendMenuW, CreatePopupMenu, GetCursorPos, HMENU, MENUINFO, MENUITEMINFOW, MF_POPUP,
+    MF_SEPARATOR, MF_STRING, MFS_DISABLED, MFS_ENABLED, MIIM_BITMAP, MIIM_STATE, MIM_STYLE,
+    MNS_CHECKORBMP, SetForegroundWindow, SetMenuInfo, SetMenuItemInfoW, TPM_BOTTOMALIGN,
+    TPM_LEFTALIGN, TPM_RETURNCMD, TrackPopupMenuEx, WM_COMMAND,
+};
 use windows::core::{Free, HSTRING, PCWSTR};
-use window::destroy_window;
 
 const ID_MENU_EXIT: u32 = 2000;
 const ID_MENU_EDIT_SETTINGS: u32 = 2001;
@@ -38,9 +42,9 @@ pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_paths: &[PathBuf], sho
     let selected_id = show_menu(menu, window);
 
     if selected_id == ID_MENU_EDIT_SETTINGS {
-        send_message(window, WM_APP_EDIT_SETTINGS, None, None);
+        send_message(window, WM_COMMAND, Some(CMD_EDIT_SETTINGS), None);
     } else if selected_id == ID_MENU_EXIT {
-        send_message(window, WM_APP_EXIT, None, None);
+        send_message(window, WM_COMMAND, Some(CMD_QUIT), None);
     } else if let Some(command) = state.shortcut_commands.get(&selected_id) {
         shell_execute(window, "open", command);
     }
@@ -156,7 +160,7 @@ fn add_shortcut_items(
     added_count
 }
 
-pub fn create_menu() -> HMENU {
+pub(crate) fn create_menu() -> HMENU {
     unsafe {
         let handle = CreatePopupMenu().unwrap();
 
@@ -173,11 +177,11 @@ pub fn create_menu() -> HMENU {
     }
 }
 
-pub fn destroy_menu(mut menu: HMENU) {
+pub(crate) fn destroy_menu(mut menu: HMENU) {
     unsafe { menu.free() }
 }
 
-pub fn show_menu(menu: HMENU, window: HWND) -> u32 {
+pub(crate) fn show_menu(menu: HMENU, window: HWND) -> u32 {
     unsafe {
         let mut pt: POINT = zeroed();
         GetCursorPos(&mut pt).unwrap();
@@ -197,7 +201,7 @@ pub fn show_menu(menu: HMENU, window: HWND) -> u32 {
     }
 }
 
-pub fn add_menu_item(menu: HMENU, item_id: u32, title: &str, is_menu: bool) {
+pub(crate) fn add_menu_item(menu: HMENU, item_id: u32, title: &str, is_menu: bool) {
     unsafe {
         AppendMenuW(
             menu,
@@ -209,11 +213,11 @@ pub fn add_menu_item(menu: HMENU, item_id: u32, title: &str, is_menu: bool) {
     .unwrap();
 }
 
-pub fn add_menu_separator(menu: HMENU) {
+pub(crate) fn add_menu_separator(menu: HMENU) {
     unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()) }.unwrap();
 }
 
-pub fn set_menu_item_icon(menu: HMENU, item_id: u32, bitmap: HBITMAP) {
+pub(crate) fn set_menu_item_icon(menu: HMENU, item_id: u32, bitmap: HBITMAP) {
     let mut mii: MENUITEMINFOW = unsafe { zeroed() };
 
     mii.cbSize = size_of::<MENUITEMINFOW>() as u32;
@@ -223,7 +227,7 @@ pub fn set_menu_item_icon(menu: HMENU, item_id: u32, bitmap: HBITMAP) {
     unsafe { SetMenuItemInfoW(menu, item_id, false, &mii) }.unwrap()
 }
 
-pub fn set_menu_item_enabled(menu: HMENU, item_id: u32, enabled: bool) {
+pub(crate) fn set_menu_item_enabled(menu: HMENU, item_id: u32, enabled: bool) {
     let mut mii: MENUITEMINFOW = unsafe { zeroed() };
 
     mii.cbSize = size_of::<MENUITEMINFOW>() as u32;

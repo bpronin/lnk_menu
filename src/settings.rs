@@ -79,3 +79,10 @@ impl AppSettings {
         Ok(())
     }
 }
+
+// enum LeftClickAction {
+//     None,
+//     ShowMenu,
+//     ShowSettings,
+//     OpenExplorer
+// }

@@ -2,20 +2,18 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::Controls::{ICC_WIN95_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx};
-use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, PostQuitMessage, SendMessageW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    DestroyWindow, SW_HIDE, SW_SHOW, SendMessageW, ShowWindow,
+};
 use windows::core::{PCSTR, w};
 
 pub(crate) fn send_message(
     window: HWND,
     message: u32,
-    w_param: Option<WPARAM>,
-    l_param: Option<LPARAM>,
+    w_param: Option<usize>,
+    l_param: Option<isize>,
 ) {
-    unsafe { SendMessageW(window, message, w_param, l_param) };
-}
-
-pub(crate) fn post_quit_message() {
-    unsafe { PostQuitMessage(0) };
+    unsafe { SendMessageW(window, message, w_param.map(WPARAM), l_param.map(LPARAM)) };
 }
 
 pub(crate) fn is_light_theme() -> bool {
@@ -62,6 +60,14 @@ pub(crate) fn enable_dark_mode_for_menus() {
     }
 }
 
+pub(crate) fn show_window(window: HWND) {
+    let _ = unsafe { ShowWindow(window, SW_SHOW) };
+}
+
+pub(crate) fn hide_window(window: HWND) {
+    let _ = unsafe { ShowWindow(window, SW_HIDE) };
+}
+
 pub(crate) fn destroy_window(window: HWND) {
-    unsafe { let _ = DestroyWindow(window); }
+    unsafe { DestroyWindow(window) }.unwrap();
 }

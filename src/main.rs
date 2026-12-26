@@ -1,13 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use crate::settings::SETTINGS_FILE_NAME;
 use crate::tray::{create_tray_icon, destroy_tray_icon};
 use crate::util::create_dir_recursively;
-use crate::window::{destroy_window, post_quit_message};
+use crate::window::{destroy_window, hide_window, show_window};
 use menu::show_shortcuts_menu;
 use res::create_hamburger_icon;
 use settings::AppSettings;
-use std::cell::RefCell;
 use std::mem::zeroed;
 use tray::replace_tray_icon;
 use util::shell_execute;
@@ -17,9 +15,9 @@ use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUn
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetMessageW,
-    GetWindowLongPtrW, HICON, MSG, RegisterClassW, SendMessageW, SetWindowLongPtrW,
-    TranslateMessage, WM_APP, WM_DESTROY, WM_LBUTTONUP, WM_NCDESTROY, WM_RBUTTONUP,
-    WM_SETTINGCHANGE, WNDCLASSW, WS_CAPTION, WS_SYSMENU,
+    GetWindowLongPtrW, HICON, MSG, PostQuitMessage, RegisterClassW, SendMessageW,
+    SetWindowLongPtrW, TranslateMessage, WM_APP, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_LBUTTONUP,
+    WM_NCDESTROY, WM_RBUTTONUP, WM_SETTINGCHANGE, WNDCLASSW, WS_CAPTION, WS_SYSMENU,
 };
 use windows::core::{HSTRING, PCWSTR};
 
@@ -32,12 +30,13 @@ mod util;
 mod window;
 
 pub(crate) const WM_APP_CREATE: u32 = WM_APP + 1;
-pub(crate) const WM_APP_EXIT: u32 = WM_APP + 2;
-pub(crate) const WM_APP_TRAY_ICON: u32 = WM_APP + 3;
-pub(crate) const WM_APP_EDIT_SETTINGS: u32 = WM_APP + 4;
+pub(crate) const WM_APP_TRAY_ICON: u32 = WM_APP + 2;
+
+pub(crate) const CMD_QUIT: usize = 1;
+pub(crate) const CMD_EDIT_SETTINGS: usize = 2;
 
 struct AppState {
-    settings: RefCell<AppSettings>,
+    settings: AppSettings,
     app_icon: HICON,
     is_light_theme: bool,
 }
@@ -51,8 +50,9 @@ impl AppState {
         for path in &settings.shortcuts_root_paths {
             create_dir_recursively(path);
         }
+
         Self {
-            settings: RefCell::new(settings),
+            settings,
             app_icon,
             is_light_theme,
         }
@@ -63,26 +63,25 @@ fn on_app_create(window: HWND, state: &mut AppState) {
     create_tray_icon(window, state.app_icon, "Shortcuts menu");
 }
 
-fn on_app_exit(window: HWND, state: &mut AppState) {
+fn on_app_destroy(window: HWND, state: &mut AppState) {
     destroy_tray_icon(window, state.app_icon);
-    destroy_window(window);
 }
 
-fn on_tray_r_button_click(window: HWND, state: &AppState) {
-    let settings = &state.settings.replace(AppSettings::load_or_default());
+fn on_tray_r_button_click(window: HWND, state: &mut AppState) {
+    state.settings = AppSettings::load_or_default();
 
-    let paths = &settings.shortcuts_root_paths;
+    let paths = &state.settings.shortcuts_root_paths;
     for path in paths {
         create_dir_recursively(path);
     }
-    show_shortcuts_menu(window, paths, settings.show_shortcut_icons);
+    show_shortcuts_menu(window, paths, state.settings.show_shortcut_icons);
 }
 
-fn on_tray_l_button_click(window: HWND, state: &AppState) {
-    let settings = &state.settings.replace(AppSettings::load_or_default());
+fn on_tray_l_button_click(window: HWND, state: &mut AppState) {
+    state.settings = AppSettings::load_or_default();
 
-    if settings.tray_left_click_explore {
-        let paths = &settings.shortcuts_root_paths;
+    if state.settings.tray_left_click_explore {
+        let paths = &state.settings.shortcuts_root_paths;
         for path in paths {
             create_dir_recursively(path);
         }
@@ -109,9 +108,8 @@ fn on_theme_changed(window: HWND, state: &mut AppState) {
 }
 
 fn on_edit_settings(window: HWND) {
-    // unsafe {
-    //     let _ = ShowWindow(window, SW_SHOW);
-    // }
+    // show_window(window);
+    use crate::settings::SETTINGS_FILE_NAME;
     shell_execute(window, "open", SETTINGS_FILE_NAME);
 }
 
@@ -121,18 +119,21 @@ extern "system" fn wnd_proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
         if !state_ptr.is_null() {
             let state = &mut *state_ptr;
             match msg {
+                WM_COMMAND => {
+                    match wp.0 {
+                        CMD_QUIT => {
+                            destroy_window(window);
+                        }
+                        CMD_EDIT_SETTINGS => {
+                            on_edit_settings(window);
+                        }
+                        _ => {}
+                    }
+
+                    return LRESULT(0);
+                }
                 WM_APP_CREATE => {
                     on_app_create(window, state);
-
-                    return LRESULT(0);
-                }
-                WM_APP_EXIT => {
-                    on_app_exit(window, state);
-
-                    return LRESULT(0);
-                }
-                WM_APP_EDIT_SETTINGS => {
-                    on_edit_settings(window);
 
                     return LRESULT(0);
                 }
@@ -151,9 +152,14 @@ extern "system" fn wnd_proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
 
                     return LRESULT(0);
                 }
+                WM_CLOSE => {
+                    hide_window(window);
+
+                    return LRESULT(0);
+                }
                 WM_DESTROY => {
-                    println!("Window Destroyed");
-                    post_quit_message();
+                    on_app_destroy(window, state);
+                    PostQuitMessage(0);
 
                     return LRESULT(0);
                 }
