@@ -42,7 +42,7 @@ impl From<toml::ser::Error> for SettingsError {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub(crate) struct AppSettings {
     pub(crate) shortcuts_root_paths: Vec<PathBuf>,
     pub(crate) show_shortcut_icons: bool,
@@ -80,7 +80,7 @@ impl AppSettings {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub(crate) enum TrayClickAction {
     ShowMenu,
     EditSettings,

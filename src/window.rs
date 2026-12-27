@@ -7,13 +7,14 @@ use windows::Win32::UI::Controls::{
     VSCLASS_COMBOBOX, VSCLASS_EDIT, VSCLASS_STATIC,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    BS_AUTOCHECKBOX, BeginDeferWindowPos, CB_ADDSTRING, CBS_DROPDOWNLIST, CS_HREDRAW, CS_VREDRAW,
-    CreateWindowExW, DeferWindowPos, DestroyWindow, ES_AUTOHSCROLL, ES_MULTILINE,
-    EndDeferWindowPos, EnumChildWindows, GetDlgItem, GetWindowTextLengthW, GetWindowTextW, HDWP,
-    HMENU, NONCLIENTMETRICSW, RegisterClassW, SPI_GETNONCLIENTMETRICS, SW_HIDE, SW_SHOW,
-    SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetWindowPos, SetWindowTextW, ShowWindow,
-    SystemParametersInfoW, WINDOW_STYLE, WM_SETFONT, WNDCLASSW, WNDPROC, WS_BORDER, WS_CAPTION,
-    WS_CHILD, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    BM_GETCHECK, BM_SETCHECK, BS_AUTOCHECKBOX, BeginDeferWindowPos, CB_ADDSTRING, CB_GETCURSEL,
+    CB_RESETCONTENT, CB_SETCURSEL, CBS_DROPDOWNLIST, CS_HREDRAW, CS_VREDRAW, CreateWindowExW,
+    DeferWindowPos, DestroyWindow, ES_AUTOHSCROLL, ES_MULTILINE, EndDeferWindowPos,
+    EnumChildWindows, GetDlgItem, GetWindowTextLengthW, GetWindowTextW, HDWP, HMENU,
+    MB_ICONWARNING, MB_OK, MessageBoxExW, NONCLIENTMETRICSW, RegisterClassW,
+    SPI_GETNONCLIENTMETRICS, SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW,
+    SetWindowTextW, ShowWindow, SystemParametersInfoW, WINDOW_STYLE, WM_SETFONT, WNDCLASSW,
+    WNDPROC, WS_BORDER, WS_CAPTION, WS_CHILD, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{BOOL, HSTRING, PCSTR, PCWSTR, w};
 
@@ -21,8 +22,8 @@ pub fn get_module() -> HMODULE {
     unsafe { GetModuleHandleW(None).unwrap_or_default() }
 }
 
-pub fn get_control(window: HWND, id: usize) -> HWND {
-    unsafe { GetDlgItem(Some(window), id as i32).unwrap() }
+pub fn get_control(parent: HWND, id: usize) -> HWND {
+    unsafe { GetDlgItem(Some(parent), id as i32).unwrap() }
 }
 
 pub fn create_window(
@@ -114,34 +115,18 @@ pub fn create_checkbox(parent: HWND, id: usize, text: &str) -> HWND {
     )
 }
 
-pub fn create_combobox(parent: HWND, id: usize, items: &[&str]) -> HWND {
-    let control = create_control(
+pub fn create_combobox(parent: HWND, id: usize) -> HWND {
+    create_control(
         parent,
         VSCLASS_COMBOBOX,
         WS_TABSTOP | WS_VSCROLL | WINDOW_STYLE(CBS_DROPDOWNLIST as u32),
         "",
         id,
-    );
-    set_text_list(control, items);
-    control
+    )
 }
 
 pub fn create_label(parent: HWND, id: usize, text: &str) -> HWND {
     create_control(parent, VSCLASS_STATIC, WINDOW_STYLE(0), text, id)
-}
-
-pub fn set_text_list(control: HWND, items: &[&str]) {
-    for item in items {
-        let wide: Vec<u16> = item.encode_utf16().chain([0]).collect();
-        send_message(control, CB_ADDSTRING, Some(0), Some(wide.as_ptr() as isize));
-    }
-}
-
-pub fn set_text(control: HWND, text: &str) {
-    let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
-    unsafe {
-        let _ = SetWindowTextW(control, PCWSTR(wide.as_ptr()));
-    }
 }
 
 pub fn get_text(control: HWND) -> String {
@@ -154,25 +139,39 @@ pub fn get_text(control: HWND) -> String {
     }
 }
 
-pub fn set_bounds<T0: Into<i32>, T1: Into<i32>, T2: Into<i32>, T3: Into<i32>>(
-    control: HWND,
-    left: T0,
-    top: T1,
-    width: T2,
-    height: T3,
-) {
+pub fn set_text(control: HWND, text: &str) {
     unsafe {
-        SetWindowPos(
-            control,
-            None,
-            left.into(),
-            top.into(),
-            width.into(),
-            height.into(),
-            SWP_NOZORDER | SWP_NOACTIVATE, // Keeps current Z-order and focus state
-        )
-        .unwrap();
+        SetWindowTextW(control, &HSTRING::from(text)).unwrap();
     }
+}
+
+pub fn get_checkbox_checked(checkbox: HWND) -> bool {
+    send_message(checkbox, BM_GETCHECK, None, None) == 1
+}
+
+pub fn set_checkbox_checked(checkbox: HWND, checked: bool) {
+    send_message(
+        checkbox,
+        BM_SETCHECK,
+        Some(if checked { 1 } else { 0 }),
+        None,
+    );
+}
+
+pub fn set_combobox_items(combobox: HWND, items: &[&str]) {
+    send_message(combobox, CB_RESETCONTENT, None, None);
+    for item in items {
+        let hs = HSTRING::from(*item);
+        send_message(combobox, CB_ADDSTRING, Some(0), Some(hs.as_ptr() as isize));
+    }
+}
+
+pub fn get_combobox_selection(combobox: HWND) -> usize {
+    send_message(combobox, CB_GETCURSEL, None, None) as usize
+}
+
+pub fn set_combobox_selection(combobox: HWND, index: usize) {
+    send_message(combobox, CB_SETCURSEL, Some(index), None);
 }
 
 pub fn layout<T0: Into<i32>, T1: Into<i32>, T2: Into<i32>, T3: Into<i32>>(
@@ -240,8 +239,29 @@ pub fn set_font(control: HWND, font: HFONT) {
     send_message(control, WM_SETFONT, Some(font.0 as usize), Some(1));
 }
 
-pub fn send_message(control: HWND, message: u32, w_param: Option<usize>, l_param: Option<isize>) {
-    unsafe { SendMessageW(control, message, w_param.map(WPARAM), l_param.map(LPARAM)) };
+pub fn send_message(
+    control: HWND,
+    message: u32,
+    w_param: Option<usize>,
+    l_param: Option<isize>,
+) -> isize {
+    unsafe {
+        let l_result = SendMessageW(control, message, w_param.map(WPARAM), l_param.map(LPARAM));
+        l_result.0
+    }
+}
+
+pub fn show_warning(window: HWND, text: &str) -> i32 {
+    unsafe {
+        let result = MessageBoxExW(
+            Some(window),
+            &HSTRING::from(text),
+            w!("Waring"),
+            MB_OK | MB_ICONWARNING,
+            0,
+        );
+        result.0
+    }
 }
 
 pub fn is_light_theme() -> bool {

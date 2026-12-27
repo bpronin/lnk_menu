@@ -1,7 +1,7 @@
 use crate::shortcut::get_shortcut_bitmap;
 use crate::util::shell_execute;
 use crate::window::send_message;
-use crate::{CMD_EDIT_SETTINGS, CMD_QUIT};
+use crate::{ID_EDIT_SETTINGS, ID_QUIT};
 use std::collections::HashMap;
 use std::fs;
 use std::mem::zeroed;
@@ -44,9 +44,9 @@ pub(crate) fn show_shortcuts_menu(window: HWND, shortcuts_paths: &[PathBuf], sho
     let selected_id = show_menu(menu, window);
 
     if selected_id == ID_MENU_EDIT_SETTINGS {
-        send_message(window, WM_COMMAND, Some(CMD_EDIT_SETTINGS), None);
+        send_message(window, WM_COMMAND, Some(ID_EDIT_SETTINGS), None);
     } else if selected_id == ID_MENU_EXIT {
-        send_message(window, WM_COMMAND, Some(CMD_QUIT), None);
+        send_message(window, WM_COMMAND, Some(ID_QUIT), None);
     } else if let Some(command) = state.shortcut_commands.get(&selected_id) {
         shell_execute(window, "open", command);
     }

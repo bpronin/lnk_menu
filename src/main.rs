@@ -1,11 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use crate::settings::TrayClickAction;
+use crate::settings_ui::{get_settings_window_data, set_settings_window_data};
 use crate::tray::{create_tray_icon, destroy_tray_icon};
 use crate::util::{ComGuard, create_dir_recursively};
-use crate::window::{
-    create_system_font, destroy_window, hide_window, set_window_font, show_window,
-};
+use crate::window::{create_system_font, destroy_window, hide_window, set_window_font, show_warning, show_window};
 use TrayClickAction::{EditSettings, ExploreFolder, ShowMenu};
 use menu::{show_explore_roots_menu, show_shortcuts_menu};
 use res::create_hamburger_icon;
@@ -27,32 +26,39 @@ use windows::core::Free;
 mod menu;
 mod res;
 mod settings;
+mod settings_ui;
 mod shortcut;
 mod tray;
 mod util;
 mod window;
-mod settings_ui;
 
 pub(crate) const WM_APP_CREATE: u32 = WM_APP + 1;
 pub(crate) const WM_APP_TRAY_ICON: u32 = WM_APP + 2;
 
-pub(crate) const CMD_QUIT: usize = 1;
-pub(crate) const CMD_EDIT_SETTINGS: usize = 2;
+const ID_QUIT: usize = 1000;
+const ID_EDIT_SETTINGS: usize = 1001;
+const ID_SHORTCUT_FOLDERS: usize = 1002;
+const ID_SHOW_ICONS: usize = 1003;
+const ID_TRAY_LEFT_CLICK_ACTION: usize = 1004;
+const ID_SAVE_SETTINGS: usize = 1005;
+const ID_CANCEL_EDIT_SETTINGS: usize = 1006;
+const ID_PATHS_TITLE: usize = 1007;
+const ID_ACTION_TITLE: usize = 1008;
 
-struct AppState {
+struct App {
     settings: AppSettings,
     icon: HICON,
     font: HFONT,
     is_light_theme: bool,
 }
 
-impl Drop for AppState {
+impl Drop for App {
     fn drop(&mut self) {
         unsafe { self.font.free() }
     }
 }
 
-impl AppState {
+impl App {
     fn new() -> Self {
         let settings = AppSettings::load_or_default();
         let is_light_theme = is_light_theme();
@@ -110,10 +116,20 @@ impl AppState {
         enable_dark_mode_for_menus();
     }
 
-    fn edit_settings(&self, window: HWND) {
+    fn edit_settings(&mut self, window: HWND) {
+        let settings = AppSettings::load_or_default();
+        set_settings_window_data(window, &settings);
         show_window(window);
-        // use crate::settings::SETTINGS_FILE_NAME;
-        // shell_execute(window, "open", SETTINGS_FILE_NAME);
+    }
+
+    fn end_edit_settings(&mut self, window: HWND, commit: bool) {
+        if commit {
+            self.settings = get_settings_window_data(window);
+            self.settings.save().unwrap_or_else(|e| {
+                show_warning(window, e.to_string().as_str());
+            });
+        }
+        hide_window(window);
     }
 
     fn explore_shortcut_folder(&self, window: HWND) {
@@ -146,23 +162,29 @@ impl AppState {
 
 extern "system" fn wnd_proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
-        let app_ptr = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut AppState;
+        let app_ptr = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut App;
         if !app_ptr.is_null() {
             let app = &mut *app_ptr;
             match msg {
-                WM_COMMAND => {
-                    match wp.0 {
-                        CMD_QUIT => {
-                            destroy_window(window);
-                        }
-                        CMD_EDIT_SETTINGS => {
-                            app.edit_settings(window);
-                        }
-                        _ => {}
+                WM_COMMAND => match wp.0 {
+                    ID_QUIT => {
+                        destroy_window(window);
+                        return LRESULT(0);
                     }
-
-                    return LRESULT(0);
-                }
+                    ID_EDIT_SETTINGS => {
+                        app.edit_settings(window);
+                        return LRESULT(0);
+                    }
+                    ID_CANCEL_EDIT_SETTINGS => {
+                        app.end_edit_settings(window, false);
+                        return LRESULT(0);
+                    }
+                    ID_SAVE_SETTINGS => {
+                        app.end_edit_settings(window, true);
+                        return LRESULT(0);
+                    }
+                    _ => {}
+                },
                 WM_APP_CREATE => {
                     app.on_app_create(window);
 
@@ -208,7 +230,6 @@ extern "system" fn wnd_proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
 }
 
 fn main() {
-    
     let _com = ComGuard::init();
 
     unsafe {
@@ -217,7 +238,7 @@ fn main() {
         SetWindowLongPtrW(
             window,
             GWLP_USERDATA,
-            Box::into_raw(Box::new(AppState::new())) as isize,
+            Box::into_raw(Box::new(App::new())) as isize,
         );
 
         SendMessageW(window, WM_APP_CREATE, None, None);
