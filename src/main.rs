@@ -10,10 +10,11 @@ use TrayClickAction::{EditSettings, ExploreFolder, ShowMenu};
 use menu::{show_explore_roots_menu, show_shortcuts_menu};
 use res::create_hamburger_icon;
 use settings::AppSettings;
+use settings_ui::create_settings_window;
 use std::mem::zeroed;
 use tray::replace_tray_icon;
 use util::shell_execute;
-use window::{create_settings_window, enable_dark_mode_for_menus, init_common_controls, is_light_theme};
+use window::{enable_dark_mode_for_menus, init_common_controls, is_light_theme};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::HFONT;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -30,6 +31,7 @@ mod shortcut;
 mod tray;
 mod util;
 mod window;
+mod settings_ui;
 
 pub(crate) const WM_APP_CREATE: u32 = WM_APP + 1;
 pub(crate) const WM_APP_TRAY_ICON: u32 = WM_APP + 2;
