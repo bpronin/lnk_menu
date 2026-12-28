@@ -1,18 +1,18 @@
 use crate::WM_APP_TRAY_ICON;
-use std::mem::zeroed;
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW};
+use windows::Win32::UI::Shell::{
+    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
+    Shell_NotifyIconW,
+};
 use windows::Win32::UI::WindowsAndMessaging::HICON;
 use windows::core::{Free, HSTRING};
 
-const ID_TRAY_ICON: u32 = 1001;
-
-pub(crate) fn create_tray_icon(window: HWND, icon: HICON, tip: &str) {
-    let mut nid: NOTIFYICONDATAW = unsafe { zeroed() };
+pub fn create_tray_icon(window: HWND, id: usize, icon: HICON, tip: &str) {
+    let mut nid = NOTIFYICONDATAW::default();
 
     nid.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
     nid.hWnd = window;
-    nid.uID = ID_TRAY_ICON;
+    nid.uID = id as u32;
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_APP_TRAY_ICON;
     nid.hIcon = icon;
@@ -24,12 +24,12 @@ pub(crate) fn create_tray_icon(window: HWND, icon: HICON, tip: &str) {
     unsafe { Shell_NotifyIconW(NIM_ADD, &nid) }.unwrap();
 }
 
-pub(crate) fn replace_tray_icon(window: HWND, mut old_icon: HICON, new_icon: HICON) {
-    let mut nid: NOTIFYICONDATAW = unsafe { zeroed() };
+pub fn replace_tray_icon(window: HWND, id: usize, mut old_icon: HICON, new_icon: HICON) {
+    let mut nid = NOTIFYICONDATAW::default();
 
     nid.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
     nid.hWnd = window;
-    nid.uID = ID_TRAY_ICON;
+    nid.uID = id as u32;
     nid.uFlags = NIF_ICON;
     nid.hIcon = new_icon;
 
@@ -39,12 +39,12 @@ pub(crate) fn replace_tray_icon(window: HWND, mut old_icon: HICON, new_icon: HIC
     }
 }
 
-pub(crate) fn destroy_tray_icon(window: HWND, mut icon: HICON) {
-    let mut nid: NOTIFYICONDATAW = unsafe { zeroed() };
+pub fn destroy_tray_icon(window: HWND, id: usize, mut icon: HICON) {
+    let mut nid = NOTIFYICONDATAW::default();
 
     nid.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
     nid.hWnd = window;
-    nid.uID = ID_TRAY_ICON;
+    nid.uID = id as u32;
 
     unsafe {
         Shell_NotifyIconW(NIM_DELETE, &nid).unwrap();

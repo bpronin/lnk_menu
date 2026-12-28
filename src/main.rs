@@ -2,40 +2,36 @@
 
 use crate::settings::TrayClickAction;
 use crate::settings_ui::{get_settings_window_data, set_settings_window_data};
-use crate::tray::{create_tray_icon, destroy_tray_icon};
-use crate::util::{ComGuard, create_dir_recursively};
-use crate::window::{
-    create_system_font, destroy_window, hide_window, init_common_controls, set_window_font,
-    show_warning, show_window,
+use crate::util::create_dir_recursively;
+use crate::win_api::app::{run_app,WM_APP_START};
+use crate::win_api::tray::{create_tray_icon, destroy_tray_icon, replace_tray_icon};
+use crate::win_api::window::{
+    create_system_font, destroy_window, hide_window, init_common_controls, is_light_theme,
+    set_window_font, show_warning, show_window,
 };
 use TrayClickAction::{EditSettings, ExploreFolder, ShowMenu};
-use menu::{show_explore_roots_menu, show_shortcuts_menu};
-use res::create_hamburger_icon;
 use settings::AppSettings;
 use settings_ui::create_settings_window;
-use std::mem::zeroed;
-use tray::replace_tray_icon;
-use util::shell_execute;
-use window::is_light_theme;
+use shortcuts_menu::{show_explore_roots_menu, show_shortcuts_menu};
+use util::create_hamburger_icon;
+use win_api::com::ComGuard;
+use win_api::window::shell_execute;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::HFONT;
 use windows::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetMessageW, GetWindowLongPtrW, HICON, MSG,
-    PostQuitMessage, SendMessageW, SetWindowLongPtrW, TranslateMessage, WM_APP, WM_CLOSE,
-    WM_COMMAND, WM_DESTROY, WM_LBUTTONUP, WM_NCDESTROY, WM_RBUTTONUP, WM_SETTINGCHANGE,
+    DefWindowProcW, GWLP_USERDATA, GetWindowLongPtrW, HICON, PostQuitMessage, SetWindowLongPtrW,
+    WM_APP, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_LBUTTONUP, WM_NCDESTROY, WM_RBUTTONUP,
+    WM_SETTINGCHANGE,
 };
 use windows::core::Free;
 
-mod menu;
-mod res;
 mod settings;
 mod settings_ui;
 mod shortcut;
-mod tray;
+mod shortcuts_menu;
 mod util;
-mod window;
+mod win_api;
 
-pub(crate) const WM_APP_CREATE: u32 = WM_APP + 1;
 pub(crate) const WM_APP_TRAY_ICON: u32 = WM_APP + 2;
 
 const ID_QUIT: usize = 1000;
@@ -47,6 +43,8 @@ const ID_SAVE_SETTINGS: usize = 1005;
 const ID_CANCEL_EDIT_SETTINGS: usize = 1006;
 const ID_PATHS_TITLE: usize = 1007;
 const ID_ACTION_TITLE: usize = 1008;
+
+const ID_TRAY_ICON: usize = 1001;
 
 struct App {
     settings: AppSettings,
@@ -78,17 +76,17 @@ impl App {
         }
     }
 
-    fn on_app_create(&mut self, window: HWND) {
+    fn on_app_start(&mut self, window: HWND) {
         /* enable modern GUI features for Win32 app */
         init_common_controls();
         // enable_dark_mode_for_menus();
 
-        create_tray_icon(window, self.icon, "Shortcuts menu");
+        create_tray_icon(window, ID_TRAY_ICON, self.icon, "Shortcuts menu");
         set_window_font(window, self.font);
     }
 
     fn on_app_destroy(&mut self, window: HWND) {
-        destroy_tray_icon(window, self.icon);
+        destroy_tray_icon(window, ID_TRAY_ICON, self.icon);
     }
 
     fn on_tray_r_button_click(&mut self, window: HWND) {
@@ -158,7 +156,7 @@ impl App {
             self.is_light_theme = is_light_theme;
             let old_icon = self.icon;
             self.icon = create_hamburger_icon(is_light_theme);
-            replace_tray_icon(window, old_icon, self.icon);
+            replace_tray_icon(window, ID_TRAY_ICON, old_icon, self.icon);
         }
     }
 }
@@ -188,8 +186,8 @@ extern "system" fn wnd_proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
                     }
                     _ => {}
                 },
-                WM_APP_CREATE => {
-                    app.on_app_create(window);
+                WM_APP_START => {
+                    app.on_app_start(window);
 
                     return LRESULT(0);
                 }
@@ -234,22 +232,7 @@ extern "system" fn wnd_proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
 
 fn main() {
     let _com = ComGuard::init();
-
-    unsafe {
-        let window = create_settings_window(Some(wnd_proc));
-
-        SetWindowLongPtrW(
-            window,
-            GWLP_USERDATA,
-            Box::into_raw(Box::new(App::new())) as isize,
-        );
-
-        SendMessageW(window, WM_APP_CREATE, None, None);
-
-        let mut msg: MSG = zeroed();
-        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            let _ = TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
-    }
+    let state = App::new();
+    let window = create_settings_window(Some(wnd_proc));
+    run_app(window, state);
 }
