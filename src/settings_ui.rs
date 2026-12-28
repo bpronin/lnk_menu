@@ -4,29 +4,21 @@ use crate::win_api::control::{
     get_checkbox_checked, get_combobox_selection, get_control, get_text, set_checkbox_checked,
     set_combobox_items, set_combobox_selection, set_text,
 };
-use crate::win_api::window::{create_window, get_system_metrics, layout, layout_children};
+use crate::win_api::layout::{center_window, layout_children, place, resize_window_client};
+use crate::win_api::window::{create_window, get_system_metrics};
 use crate::{
     ID_ACTION_TITLE, ID_CANCEL_EDIT_SETTINGS, ID_PATHS_TITLE, ID_SAVE_SETTINGS,
-    ID_SHORTCUT_FOLDERS, ID_SHOW_ICONS, ID_TRAY_LEFT_CLICK_ACTION,
+    ID_SHORTCUT_FOLDERS, ID_SHOW_EMPTY_FOLDERS, ID_SHOW_ICONS, ID_TRAY_LEFT_CLICK_ACTION,
 };
 use std::path::PathBuf;
 use windows::Win32::Foundation::{HMODULE, HWND};
 
-const W_WIDTH: u32 = 700;
-const W_HEIGHT: u32 = 420;
-
 pub(crate) fn create_settings_window(module: HMODULE, class: &str) -> HWND {
-    let window = create_window(
-        module,
-        class,
-        "Shortcuts menu settings",
-        1000,
-        500,
-        W_WIDTH,
-        W_HEIGHT,
-    );
+    let window = create_window(module, class, "Shortcuts menu settings");
     create_controls(window);
     layout_window(window);
+    center_window(window);
+
     window
 }
 
@@ -41,7 +33,12 @@ pub(crate) fn set_settings_window_data(window: HWND, settings: &AppSettings) {
 
     set_checkbox_checked(
         get_control(window, ID_SHOW_ICONS),
-        settings.show_shortcut_icons,
+        settings.show_icons,
+    );
+
+    set_checkbox_checked(
+        get_control(window, ID_SHOW_EMPTY_FOLDERS),
+        settings.show_empty_folders,
     );
 
     let action_editor = get_control(window, ID_TRAY_LEFT_CLICK_ACTION);
@@ -69,6 +66,7 @@ pub(crate) fn get_settings_window_data(window: HWND) -> AppSettings {
         .collect();
 
     let show_shortcut_icons = get_checkbox_checked(get_control(window, ID_SHOW_ICONS));
+    let show_empty_folders = get_checkbox_checked(get_control(window, ID_SHOW_EMPTY_FOLDERS));
 
     let tray_left_click_action =
         match get_combobox_selection(get_control(window, ID_TRAY_LEFT_CLICK_ACTION)) {
@@ -80,8 +78,9 @@ pub(crate) fn get_settings_window_data(window: HWND) -> AppSettings {
 
     AppSettings {
         shortcuts_root_paths,
-        show_shortcut_icons,
+        show_icons: show_shortcut_icons,
         tray_left_click_action,
+        show_empty_folders,
     }
 }
 
@@ -89,6 +88,7 @@ fn create_controls(window: HWND) {
     create_label(window, ID_PATHS_TITLE, "Shortcut directories:");
     create_textedit(window, ID_SHORTCUT_FOLDERS, "");
     create_checkbox(window, ID_SHOW_ICONS, "Show shortcut icons");
+    create_checkbox(window, ID_SHOW_EMPTY_FOLDERS, "Show empty folders");
     create_label(window, ID_ACTION_TITLE, "Tray left-click action:");
     create_combobox(window, ID_TRAY_LEFT_CLICK_ACTION);
     create_button(window, ID_SAVE_SETTINGS, "Save");
@@ -96,15 +96,17 @@ fn create_controls(window: HWND) {
 }
 
 fn layout_window(window: HWND) {
-    layout_children(10, |bulk| {
-        let metrics = get_system_metrics();
-        let space: i32 = 4;
-        let left: i32 = 12;
-        let width: i32 = (W_WIDTH - 48) as i32;
-        let height: i32 = metrics.iCaptionHeight;
-        let mut top: i32 = 12;
+    let metrics = get_system_metrics();
+    let width = 600;
+    let h_border = 12;
+    let v_border = 12;
+    let left = h_border;
+    let height = metrics.iCaptionHeight;
+    let space = 4;
+    let mut top = v_border;
 
-        layout(
+    layout_children(10, |bulk| {
+        place(
             bulk,
             get_control(window, ID_PATHS_TITLE),
             left,
@@ -115,7 +117,7 @@ fn layout_window(window: HWND) {
         top += height + space;
 
         let paths_height = 130;
-        layout(
+        place(
             bulk,
             get_control(window, ID_SHORTCUT_FOLDERS),
             left,
@@ -125,7 +127,7 @@ fn layout_window(window: HWND) {
         );
         top += paths_height + space;
 
-        layout(
+        place(
             bulk,
             get_control(window, ID_SHOW_ICONS),
             left,
@@ -135,7 +137,17 @@ fn layout_window(window: HWND) {
         );
         top += height + space;
 
-        layout(
+        place(
+            bulk,
+            get_control(window, ID_SHOW_EMPTY_FOLDERS),
+            left,
+            top,
+            width,
+            height,
+        );
+        top += height + space;
+
+        place(
             bulk,
             get_control(window, ID_ACTION_TITLE),
             left,
@@ -145,7 +157,7 @@ fn layout_window(window: HWND) {
         );
         top += height + space;
 
-        layout(
+        place(
             bulk,
             get_control(window, ID_TRAY_LEFT_CLICK_ACTION),
             left,
@@ -153,14 +165,16 @@ fn layout_window(window: HWND) {
             width,
             height,
         );
-        top += height + space * 4;
+
+        let b_space = space * 3;
+        top += height + b_space;
 
         let b_height = 40;
         let b_width = 100;
         let b2_left = width + left - b_width;
         let b1_left = b2_left - b_width - space;
 
-        layout(
+        place(
             bulk,
             get_control(window, ID_SAVE_SETTINGS),
             b1_left,
@@ -168,7 +182,8 @@ fn layout_window(window: HWND) {
             b_width,
             b_height,
         );
-        layout(
+
+        place(
             bulk,
             get_control(window, ID_CANCEL_EDIT_SETTINGS),
             b2_left,
@@ -176,5 +191,8 @@ fn layout_window(window: HWND) {
             b_width,
             b_height,
         );
+        top += b_height + b_space;
     });
+
+    resize_window_client(window, width + h_border * 2, top).unwrap();
 }

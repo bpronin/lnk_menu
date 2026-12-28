@@ -6,9 +6,9 @@ use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegG
 use windows::Win32::UI::Controls::{ICC_WIN95_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    BeginDeferWindowPos, CreateWindowExW, DeferWindowPos, DestroyWindow, EndDeferWindowPos,
-    EnumChildWindows, HDWP, MB_ICONWARNING, MB_OK, MessageBoxExW, NONCLIENTMETRICSW,
-    SPI_GETNONCLIENTMETRICS, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOZORDER,
+    CreateWindowExW, DestroyWindow,
+    EnumChildWindows, MB_ICONWARNING, MB_OK, MessageBoxExW, NONCLIENTMETRICSW,
+    SPI_GETNONCLIENTMETRICS, SW_HIDE, SW_SHOW, SW_SHOWNORMAL,
     SendMessageW, ShowWindow, SystemParametersInfoW, WM_SETFONT, WS_CAPTION, WS_SYSMENU,
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, w};
@@ -20,11 +20,8 @@ pub fn get_module() -> HMODULE {
 pub fn create_window(
     module: HMODULE,
     class: &str,
-    title: &str,
-    left: i32,
-    top: i32,
-    width: u32,
-    height: u32,
+    title: &str
+
 ) -> HWND {
     unsafe {
         CreateWindowExW(
@@ -32,53 +29,16 @@ pub fn create_window(
             &HSTRING::from(class),
             &HSTRING::from(title),
             WS_CAPTION | WS_SYSMENU,
-            left,
-            top,
-            width as i32,
-            height as i32,
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
             None,
             None,
             Some(module.into()),
             None,
         )
         .unwrap()
-    }
-}
-
-pub fn layout<T0: Into<i32>, T1: Into<i32>, T2: Into<i32>, T3: Into<i32>>(
-    bulk: &mut HDWP,
-    control: HWND,
-    left: T0,
-    top: T1,
-    width: T2,
-    height: T3,
-) {
-    unsafe {
-        let old_hdwp = *bulk;
-        let new_hdwp = DeferWindowPos(
-            old_hdwp,
-            control,
-            None,
-            left.into(),
-            top.into(),
-            width.into(),
-            height.into(),
-            SWP_NOZORDER | SWP_NOACTIVATE, // Keeps current Z-order and focus state
-        )
-        .unwrap();
-        *bulk = new_hdwp;
-    }
-}
-
-pub fn layout_children<F>(controls_count: usize, layout_action: F)
-where
-    F: FnOnce(&mut HDWP),
-{
-    unsafe {
-        if let Ok(mut bulk) = BeginDeferWindowPos(controls_count as i32) {
-            layout_action(&mut bulk);
-            EndDeferWindowPos(bulk).unwrap();
-        };
     }
 }
 

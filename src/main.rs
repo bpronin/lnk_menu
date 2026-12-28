@@ -40,6 +40,7 @@ const ID_SAVE_SETTINGS: usize = 1005;
 const ID_CANCEL_EDIT_SETTINGS: usize = 1006;
 const ID_PATHS_TITLE: usize = 1007;
 const ID_ACTION_TITLE: usize = 1008;
+const ID_SHOW_EMPTY_FOLDERS: usize = 1009;
 
 const ID_TRAY_ICON: usize = 1001;
 
@@ -158,7 +159,12 @@ impl App {
         for path in paths {
             create_dir_recursively(path);
         }
-        show_shortcuts_menu(window, paths, self.settings.show_shortcut_icons);
+        show_shortcuts_menu(
+            window,
+            paths,
+            self.settings.show_icons,
+            self.settings.show_empty_folders,
+        );
     }
 
     fn on_tray_l_button_click(&mut self, window: HWND) {

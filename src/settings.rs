@@ -45,7 +45,8 @@ impl From<toml::ser::Error> for SettingsError {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub(crate) struct AppSettings {
     pub(crate) shortcuts_root_paths: Vec<PathBuf>,
-    pub(crate) show_shortcut_icons: bool,
+    pub(crate) show_icons: bool,
+    pub(crate) show_empty_folders: bool,
     pub(crate) tray_left_click_action: Option<TrayClickAction>,
 }
 
@@ -53,7 +54,8 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             shortcuts_root_paths: DEFAULT_SHORTCUTS_DIRS.iter().map(PathBuf::from).collect(),
-            show_shortcut_icons: false,
+            show_icons: false,
+            show_empty_folders: false,
             tray_left_click_action: Some(TrayClickAction::ShowMenu),
         }
     }
