@@ -1,5 +1,5 @@
 use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, WPARAM};
-use windows::Win32::Graphics::Gdi::{CreateFontIndirectW, HFONT};
+use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, CreateFontIndirectW, HBRUSH, HFONT};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::Controls::{
@@ -45,6 +45,7 @@ pub fn create_window(
             style: CS_HREDRAW | CS_VREDRAW,
             // hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
             // hbrBackground: HBRUSH(GetStockObject(WHITE_BRUSH).0),
+            hbrBackground: HBRUSH(COLOR_WINDOW.0 as _),
             ..Default::default()
         };
 
@@ -126,7 +127,7 @@ pub fn create_combobox(parent: HWND, id: usize) -> HWND {
 }
 
 pub fn create_label(parent: HWND, id: usize, text: &str) -> HWND {
-    create_control(parent, VSCLASS_STATIC, WINDOW_STYLE(0), text, id)
+    create_control(parent, VSCLASS_STATIC, Default::default(), text, id)
 }
 
 pub fn get_text(control: HWND) -> String {

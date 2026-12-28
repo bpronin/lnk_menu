@@ -4,7 +4,10 @@ use crate::settings::TrayClickAction;
 use crate::settings_ui::{get_settings_window_data, set_settings_window_data};
 use crate::tray::{create_tray_icon, destroy_tray_icon};
 use crate::util::{ComGuard, create_dir_recursively};
-use crate::window::{create_system_font, destroy_window, hide_window, set_window_font, show_warning, show_window};
+use crate::window::{
+    create_system_font, destroy_window, hide_window, init_common_controls, set_window_font,
+    show_warning, show_window,
+};
 use TrayClickAction::{EditSettings, ExploreFolder, ShowMenu};
 use menu::{show_explore_roots_menu, show_shortcuts_menu};
 use res::create_hamburger_icon;
@@ -13,7 +16,7 @@ use settings_ui::create_settings_window;
 use std::mem::zeroed;
 use tray::replace_tray_icon;
 use util::shell_execute;
-use window::{enable_dark_mode_for_menus, init_common_controls, is_light_theme};
+use window::{enable_dark_mode_for_menus, is_light_theme};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::HFONT;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -78,7 +81,7 @@ impl App {
     fn on_app_create(&mut self, window: HWND) {
         /* enable modern GUI features for Win32 app */
         init_common_controls();
-        enable_dark_mode_for_menus();
+        // enable_dark_mode_for_menus();
 
         create_tray_icon(window, self.icon, "Shortcuts menu");
         set_window_font(window, self.font);
@@ -113,7 +116,7 @@ impl App {
     fn on_theme_changed(&mut self, window: HWND) {
         self.update_font(window);
         self.update_icon(window);
-        enable_dark_mode_for_menus();
+        // enable_dark_mode_for_menus();
     }
 
     fn edit_settings(&mut self, window: HWND) {
