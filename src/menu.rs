@@ -4,7 +4,6 @@ use crate::window::send_message;
 use crate::{ID_EDIT_SETTINGS, ID_QUIT};
 use std::collections::HashMap;
 use std::fs;
-use std::mem::zeroed;
 use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::{HBITMAP, HGDIOBJ};
@@ -19,7 +18,6 @@ use windows::core::{Free, HSTRING, PCWSTR};
 const ID_MENU_EXIT: u32 = 2000;
 const ID_MENU_EDIT_SETTINGS: u32 = 2001;
 const ID_MENU_EXPLORE: u32 = 2002;
-
 const ID_MENU_SHORTCUT_START: u32 = 3000;
 
 #[derive(Default)]
@@ -177,18 +175,16 @@ fn add_shortcut_items(
 
 pub(crate) fn create_menu() -> HMENU {
     unsafe {
-        let handle = CreatePopupMenu().unwrap();
+        let h_menu = CreatePopupMenu().unwrap();
 
-        /* Убираем лишний отступ под чекбоксы в меню, оставляя место только под иконки */
-        let mut mi: MENUINFO = zeroed();
-
+        let mut mi = MENUINFO::default();
         mi.cbSize = size_of::<MENUINFO>() as u32;
         mi.fMask = MIM_STYLE;
         mi.dwStyle = MNS_CHECKORBMP;
 
-        SetMenuInfo(handle, &mi).unwrap();
+        SetMenuInfo(h_menu, &mi).unwrap();
 
-        handle
+        h_menu
     }
 }
 
@@ -198,7 +194,7 @@ pub(crate) fn destroy_menu(mut menu: HMENU) {
 
 pub(crate) fn show_menu(menu: HMENU, window: HWND) -> u32 {
     unsafe {
-        let mut pt: POINT = zeroed();
+        let mut pt = POINT::default();
         GetCursorPos(&mut pt).unwrap();
 
         /* Обязательно выводим окно на передний план, иначе меню не закроется при клике мимо */
@@ -233,8 +229,7 @@ pub(crate) fn add_menu_separator(menu: HMENU) {
 }
 
 pub(crate) fn set_menu_item_icon(menu: HMENU, item_id: u32, bitmap: HBITMAP) {
-    let mut mii: MENUITEMINFOW = unsafe { zeroed() };
-
+    let mut mii = MENUITEMINFOW::default();
     mii.cbSize = size_of::<MENUITEMINFOW>() as u32;
     mii.fMask = MIIM_BITMAP;
     mii.hbmpItem = bitmap;
@@ -243,8 +238,7 @@ pub(crate) fn set_menu_item_icon(menu: HMENU, item_id: u32, bitmap: HBITMAP) {
 }
 
 pub(crate) fn set_menu_item_enabled(menu: HMENU, item_id: u32, enabled: bool) {
-    let mut mii: MENUITEMINFOW = unsafe { zeroed() };
-
+    let mut mii = MENUITEMINFOW::default();
     mii.cbSize = size_of::<MENUITEMINFOW>() as u32;
     mii.fMask = MIIM_STATE;
     mii.fState = if enabled { MFS_ENABLED } else { MFS_DISABLED };
