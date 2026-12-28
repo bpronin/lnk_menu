@@ -1,6 +1,6 @@
 use WindowsAndMessaging::{DI_NORMAL, DrawIconEx};
-use std::mem::zeroed;
 use std::path::Path;
+use std::ptr;
 use windows::Win32::Foundation::{COLORREF, RECT};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush,
@@ -8,31 +8,32 @@ use windows::Win32::Graphics::Gdi::{
     SelectObject,
 };
 use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
-use windows::Win32::UI::Shell::{SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGetFileInfoW};
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ,
+};
+use windows::Win32::UI::Shell::{
+    ExtractIconExW, IShellLinkW, SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGetFileInfoW,
+    SLGP_RAWPATH, ShellLink,
+};
 use windows::Win32::UI::WindowsAndMessaging;
-use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
-use windows::core::HSTRING;
+use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
+use windows::core::{HSTRING, Interface, PCWSTR};
 
-/// Извлекает 16x16 иконку ярлыка и конвертирует её в HBITMAP с прозрачностью для меню Win32
 pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
     unsafe {
-        let mut sfi: SHFILEINFOW = zeroed();
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
+        let persist: IPersistFile = link.cast().unwrap();
+        persist.Load(&HSTRING::from(path), STGM_READ).unwrap();
 
-        let res = SHGetFileInfoW(
-            &HSTRING::from(path),
-            FILE_ATTRIBUTE_NORMAL,
-            Some(&mut sfi),
-            size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICON | SHGFI_SMALLICON,
-        );
-
-        if res == 0 || sfi.hIcon.is_invalid() {
+        let Some(h_icon) = extract_explicit_icon(&link).or(extract_target_icon(&link)) else {
             return None;
-        }
+        };
 
-        // Конвертируем HICON в 32-битный ARGB HBITMAP, чтобы Windows 11 рисовал прозрачность без черного фона
+        // Convert HICON to 32-bit ARGB HBITMAP.
         let size = 24;
-        let mut bmi: BITMAPINFO = zeroed();
+
+        let mut bmi: BITMAPINFO = Default::default();
+
         bmi.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
         bmi.bmiHeader.biWidth = size;
         bmi.bmiHeader.biHeight = -size;
@@ -41,29 +42,97 @@ pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
         bmi.bmiHeader.biCompression = BI_RGB.0;
 
         let hdc_screen = GetDC(None);
+
+        if hdc_screen.is_invalid() {
+            let _ = DestroyIcon(h_icon);
+            return None;
+        }
+
         let hdc_mem = CreateCompatibleDC(Some(hdc_screen));
-        let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
-        let hbm =
-            CreateDIBSection(Some(hdc_screen), &bmi, DIB_RGB_COLORS, &mut bits, None, 0).ok()?;
+
+        let mut bits: *mut std::ffi::c_void = ptr::null_mut();
+
+        let hbm = CreateDIBSection(Some(hdc_screen), &bmi, DIB_RGB_COLORS, &mut bits, None, 0).ok();
+
+        let Some(hbm) = hbm else {
+            let _ = DeleteDC(hdc_mem);
+            ReleaseDC(None, hdc_screen);
+            let _ = DestroyIcon(h_icon);
+            return None;
+        };
 
         let old_obj = SelectObject(hdc_mem, HGDIOBJ(hbm.0));
-        let brush = CreateSolidBrush(COLORREF(0x00000000));
+
+        let brush = CreateSolidBrush(COLORREF(0));
+
         let rect = RECT {
             left: 0,
             top: 0,
             right: size,
             bottom: size,
         };
+
         FillRect(hdc_mem, &rect, brush);
+
         let _ = DeleteObject(HGDIOBJ(brush.0));
 
-        let _ = DrawIconEx(hdc_mem, 0, 0, sfi.hIcon, size, size, 0, None, DI_NORMAL);
+        let _ = DrawIconEx(hdc_mem, 0, 0, h_icon, size, size, 0, None, DI_NORMAL);
 
         SelectObject(hdc_mem, old_obj);
+
         let _ = DeleteDC(hdc_mem);
         ReleaseDC(None, hdc_screen);
-        let _ = DestroyIcon(sfi.hIcon);
+        let _ = DestroyIcon(h_icon);
 
         Some(hbm)
+    }
+}
+
+fn extract_explicit_icon(link: &IShellLinkW) -> Option<HICON> {
+    unsafe {
+        let mut path = vec![0u16; 32768];
+        let mut icon_index = 0;
+
+        link.GetIconLocation(&mut path, &mut icon_index).unwrap();
+
+        let mut h_icon = HICON::default();
+        let count = ExtractIconExW(
+            PCWSTR(path.as_ptr()),
+            icon_index,
+            None,
+            Some(&mut h_icon),
+            1,
+        );
+
+        if count == 0 || h_icon.is_invalid() {
+            None
+        } else {
+            Some(h_icon)
+        }
+    }
+}
+
+fn extract_target_icon(link: &IShellLinkW) -> Option<HICON> {
+    unsafe {
+        let mut path = vec![0u16; 32768];
+
+        link.GetPath(&mut path, ptr::null_mut(), SLGP_RAWPATH.0 as u32)
+            .unwrap();
+
+        let mut sfi = SHFILEINFOW::default();
+
+        let result = SHGetFileInfoW(
+            PCWSTR(path.as_ptr()),
+            FILE_ATTRIBUTE_NORMAL,
+            Some(&mut sfi),
+            size_of::<SHFILEINFOW>() as u32,
+            SHGFI_ICON | SHGFI_SMALLICON,
+        );
+
+        if result == 0 || sfi.hIcon.is_invalid() {
+            None
+        } else {
+            Some(sfi.hIcon)
+        }
     }
 }

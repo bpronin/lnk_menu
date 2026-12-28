@@ -16,7 +16,7 @@ use settings_ui::create_settings_window;
 use std::mem::zeroed;
 use tray::replace_tray_icon;
 use util::shell_execute;
-use window::{enable_dark_mode_for_menus, is_light_theme};
+use window::is_light_theme;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::HFONT;
 use windows::Win32::UI::WindowsAndMessaging::{

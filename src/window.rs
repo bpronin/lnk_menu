@@ -1,6 +1,6 @@
 use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, CreateFontIndirectW, HBRUSH, HFONT};
-use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::Controls::{
     ICC_WIN95_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx, VSCLASS_BUTTON,
@@ -16,7 +16,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetWindowTextW, ShowWindow, SystemParametersInfoW, WINDOW_STYLE, WM_SETFONT, WNDCLASSW,
     WNDPROC, WS_BORDER, WS_CAPTION, WS_CHILD, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
-use windows::core::{BOOL, HSTRING, PCSTR, PCWSTR, w};
+use windows::core::{BOOL, HSTRING, PCWSTR, w};
 
 pub fn get_module() -> HMODULE {
     unsafe { GetModuleHandleW(None).unwrap_or_default() }
@@ -291,7 +291,7 @@ pub fn init_common_controls() {
     unsafe { InitCommonControlsEx(&icc).unwrap() }
 }
 
-pub fn enable_dark_mode_for_menus() {
+/*pub fn enable_dark_mode_for_menus() {
     unsafe {
         if let Ok(ux_theme) = LoadLibraryW(w!("uxtheme.dll")) {
             /* 135 = SetPreferredAppMode(AllowDark = 1) */
@@ -307,7 +307,7 @@ pub fn enable_dark_mode_for_menus() {
             }
         }
     }
-}
+}*/
 
 pub fn get_system_metrics() -> NONCLIENTMETRICSW {
     let mut metrics = NONCLIENTMETRICSW::default();
