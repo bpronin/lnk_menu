@@ -4,19 +4,31 @@ use crate::win_api::control::{
     get_checkbox_checked, get_combobox_selection, get_control, get_text, set_checkbox_checked,
     set_combobox_items, set_combobox_selection, set_text,
 };
-use crate::win_api::window::{
-    create_window, get_module, get_system_metrics, layout, layout_children,
-};
+use crate::win_api::window::{create_window, get_system_metrics, layout, layout_children};
 use crate::{
     ID_ACTION_TITLE, ID_CANCEL_EDIT_SETTINGS, ID_PATHS_TITLE, ID_SAVE_SETTINGS,
     ID_SHORTCUT_FOLDERS, ID_SHOW_ICONS, ID_TRAY_LEFT_CLICK_ACTION,
 };
 use std::path::PathBuf;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::WNDPROC;
+use windows::Win32::Foundation::{HMODULE, HWND};
 
 const W_WIDTH: u32 = 700;
 const W_HEIGHT: u32 = 420;
+
+pub(crate) fn create_settings_window(module: HMODULE, class: &str) -> HWND {
+    let window = create_window(
+        module,
+        class,
+        "Shortcuts menu settings",
+        1000,
+        500,
+        W_WIDTH,
+        W_HEIGHT,
+    );
+    create_controls(window);
+    layout_window(window);
+    window
+}
 
 pub(crate) fn set_settings_window_data(window: HWND, settings: &AppSettings) {
     let paths = settings
@@ -71,22 +83,6 @@ pub(crate) fn get_settings_window_data(window: HWND) -> AppSettings {
         show_shortcut_icons,
         tray_left_click_action,
     }
-}
-
-pub(crate) fn create_settings_window(wnd_proc: WNDPROC) -> HWND {
-    let window = create_window(
-        "LnkMenuMain",
-        get_module(),
-        wnd_proc,
-        "Shortcuts menu settings",
-        1000,
-        500,
-        W_WIDTH,
-        W_HEIGHT,
-    );
-    create_controls(window);
-    layout_window(window);
-    window
 }
 
 fn create_controls(window: HWND) {

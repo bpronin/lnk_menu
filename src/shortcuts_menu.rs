@@ -1,7 +1,6 @@
 use crate::shortcut::{get_folder_bitmap, get_shortcut_bitmap};
 use crate::win_api::menu;
-use crate::win_api::window::send_message;
-use crate::win_api::window::shell_execute;
+use crate::win_api::window::{send_message, shell_execute};
 use crate::{ID_EDIT_SETTINGS, ID_QUIT};
 use menu::{
     add_menu_item, add_menu_separator, create_menu, destroy_menu, set_menu_item_enabled,

@@ -3,11 +3,11 @@
 use crate::settings::TrayClickAction;
 use crate::settings_ui::{get_settings_window_data, set_settings_window_data};
 use crate::util::create_dir_recursively;
-use crate::win_api::app::{run_app,WM_APP_START};
+use crate::win_api::app::{Application, WM_APP_START, run_app};
 use crate::win_api::tray::{create_tray_icon, destroy_tray_icon, replace_tray_icon};
 use crate::win_api::window::{
     create_system_font, destroy_window, hide_window, init_common_controls, is_light_theme,
-    set_window_font, show_warning, show_window,
+    set_window_font, shell_execute, show_warning, show_window,
 };
 use TrayClickAction::{EditSettings, ExploreFolder, ShowMenu};
 use settings::AppSettings;
@@ -15,13 +15,10 @@ use settings_ui::create_settings_window;
 use shortcuts_menu::{show_explore_roots_menu, show_shortcuts_menu};
 use util::create_hamburger_icon;
 use win_api::com::ComGuard;
-use win_api::window::shell_execute;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::HFONT;
 use windows::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, GWLP_USERDATA, GetWindowLongPtrW, HICON, PostQuitMessage, SetWindowLongPtrW,
-    WM_APP, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_LBUTTONUP, WM_NCDESTROY, WM_RBUTTONUP,
-    WM_SETTINGCHANGE,
+    HICON, WM_APP, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WM_SETTINGCHANGE,
 };
 use windows::core::Free;
 
@@ -56,6 +53,71 @@ struct App {
 impl Drop for App {
     fn drop(&mut self) {
         unsafe { self.font.free() }
+    }
+}
+
+impl Application for App {
+    fn create_main_window(&self, module: HMODULE, class: &str) -> HWND {
+        create_settings_window(module, class)
+    }
+
+    fn handle_message(&mut self, window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> bool {
+        match msg {
+            WM_COMMAND => match wp.0 {
+                ID_QUIT => {
+                    destroy_window(window);
+
+                    true
+                }
+                ID_EDIT_SETTINGS => {
+                    self.edit_settings(window);
+
+                    true
+                }
+                ID_CANCEL_EDIT_SETTINGS => {
+                    self.end_edit_settings(window, false);
+
+                    true
+                }
+                ID_SAVE_SETTINGS => {
+                    self.end_edit_settings(window, true);
+
+                    true
+                }
+                _ => false,
+            },
+            WM_APP_START => {
+                self.on_app_start(window);
+
+                true
+            }
+            WM_APP_TRAY_ICON => {
+                let event = (lp.0 & 0xFFFF) as u32;
+                if event == WM_RBUTTONUP {
+                    self.on_tray_r_button_click(window);
+                } else if event == WM_LBUTTONUP {
+                    self.on_tray_l_button_click(window);
+                }
+
+                true
+            }
+            WM_SETTINGCHANGE => {
+                self.on_theme_changed(window);
+
+                true
+            }
+            WM_CLOSE => {
+                hide_window(window);
+
+                true
+            }
+            WM_DESTROY => {
+                self.on_app_destroy(window);
+
+                true
+            }
+            _ => false,
+        }
     }
 }
 
@@ -161,78 +223,8 @@ impl App {
     }
 }
 
-extern "system" fn wnd_proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    unsafe {
-        let app_ptr = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut App;
-        if !app_ptr.is_null() {
-            let app = &mut *app_ptr;
-            match msg {
-                WM_COMMAND => match wp.0 {
-                    ID_QUIT => {
-                        destroy_window(window);
-                        return LRESULT(0);
-                    }
-                    ID_EDIT_SETTINGS => {
-                        app.edit_settings(window);
-                        return LRESULT(0);
-                    }
-                    ID_CANCEL_EDIT_SETTINGS => {
-                        app.end_edit_settings(window, false);
-                        return LRESULT(0);
-                    }
-                    ID_SAVE_SETTINGS => {
-                        app.end_edit_settings(window, true);
-                        return LRESULT(0);
-                    }
-                    _ => {}
-                },
-                WM_APP_START => {
-                    app.on_app_start(window);
-
-                    return LRESULT(0);
-                }
-                WM_APP_TRAY_ICON => {
-                    let event = (lp.0 & 0xFFFF) as u32;
-                    if event == WM_RBUTTONUP {
-                        app.on_tray_r_button_click(window);
-                    } else if event == WM_LBUTTONUP {
-                        app.on_tray_l_button_click(window);
-                    }
-
-                    return LRESULT(0);
-                }
-                WM_SETTINGCHANGE => {
-                    app.on_theme_changed(window);
-
-                    return LRESULT(0);
-                }
-                WM_CLOSE => {
-                    hide_window(window);
-
-                    return LRESULT(0);
-                }
-                WM_DESTROY => {
-                    app.on_app_destroy(window);
-                    PostQuitMessage(0);
-
-                    return LRESULT(0);
-                }
-                WM_NCDESTROY => {
-                    SetWindowLongPtrW(window, GWLP_USERDATA, 0);
-                    drop(Box::from_raw(app_ptr));
-
-                    return LRESULT(0);
-                }
-                _ => {}
-            }
-        }
-        DefWindowProcW(window, msg, wp, lp)
-    }
-}
-
 fn main() {
     let _com = ComGuard::init();
-    let state = App::new();
-    let window = create_settings_window(Some(wnd_proc));
-    run_app(window, state);
+    let app = App::new();
+    run_app(app, "LnkMenu");
 }

@@ -1,13 +1,16 @@
 use std::path::Path;
 use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, WPARAM};
-use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, CreateFontIndirectW, HBRUSH, HFONT};
+use windows::Win32::Graphics::Gdi::{CreateFontIndirectW, HFONT};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-use windows::Win32::UI::Controls::{
-    ICC_WIN95_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx,
-};
+use windows::Win32::UI::Controls::{ICC_WIN95_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx};
 use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::WindowsAndMessaging::{BeginDeferWindowPos, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DeferWindowPos, DestroyWindow, EndDeferWindowPos, EnumChildWindows, HDWP, MB_ICONWARNING, MB_OK, MessageBoxExW, NONCLIENTMETRICSW, RegisterClassW, SPI_GETNONCLIENTMETRICS, SWP_NOACTIVATE, SWP_NOZORDER, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, SendMessageW, ShowWindow, SystemParametersInfoW, WM_SETFONT, WNDCLASSW, WNDPROC, WS_CAPTION, WS_SYSMENU};
+use windows::Win32::UI::WindowsAndMessaging::{
+    BeginDeferWindowPos, CreateWindowExW, DeferWindowPos, DestroyWindow, EndDeferWindowPos,
+    EnumChildWindows, HDWP, MB_ICONWARNING, MB_OK, MessageBoxExW, NONCLIENTMETRICSW,
+    SPI_GETNONCLIENTMETRICS, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOZORDER,
+    SendMessageW, ShowWindow, SystemParametersInfoW, WM_SETFONT, WS_CAPTION, WS_SYSMENU,
+};
 use windows::core::{BOOL, HSTRING, PCWSTR, w};
 
 pub fn get_module() -> HMODULE {
@@ -15,9 +18,8 @@ pub fn get_module() -> HMODULE {
 }
 
 pub fn create_window(
-    class: &str,
     module: HMODULE,
-    wnd_proc: WNDPROC,
+    class: &str,
     title: &str,
     left: i32,
     top: i32,
@@ -25,23 +27,9 @@ pub fn create_window(
     height: u32,
 ) -> HWND {
     unsafe {
-        let window_class_name = HSTRING::from(class);
-        let window_class = WNDCLASSW {
-            hInstance: module.into(),
-            lpszClassName: PCWSTR(window_class_name.as_ptr()),
-            lpfnWndProc: wnd_proc,
-            style: CS_HREDRAW | CS_VREDRAW,
-            // hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
-            // hbrBackground: HBRUSH(GetStockObject(WHITE_BRUSH).0),
-            hbrBackground: HBRUSH(COLOR_WINDOW.0 as _),
-            ..Default::default()
-        };
-
-        RegisterClassW(&window_class);
-
         CreateWindowExW(
             Default::default(),
-            window_class.lpszClassName,
+            &HSTRING::from(class),
             &HSTRING::from(title),
             WS_CAPTION | WS_SYSMENU,
             left,
