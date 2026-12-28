@@ -7,7 +7,7 @@ use windows::Win32::Graphics::Gdi::{
     DIB_RGB_COLORS, DeleteDC, DeleteObject, FillRect, GetDC, HBITMAP, HGDIOBJ, ReleaseDC,
     SelectObject,
 };
-use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
+use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ,
 };
@@ -19,21 +19,45 @@ use windows::Win32::UI::WindowsAndMessaging;
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
 use windows::core::{HSTRING, Interface, PCWSTR};
 
+const MAX_PATH: usize = 32768;
+
 pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
         let persist: IPersistFile = link.cast().unwrap();
         persist.Load(&HSTRING::from(path), STGM_READ).unwrap();
 
-        let Some(h_icon) = extract_explicit_icon(&link).or(extract_target_icon(&link)) else {
+        let Some(icon) = extract_explicit_icon(&link).or(extract_target_icon(&link)) else {
             return None;
         };
 
-        // Convert HICON to 32-bit ARGB HBITMAP.
-        let size = 24;
+        let bitmap = get_icon_bitmap(icon);
 
+        let _ = DestroyIcon(icon);
+
+        bitmap
+    }
+}
+
+pub(crate) fn get_folder_bitmap(path: &Path) -> Option<HBITMAP> {
+    unsafe {
+        let Some(icon) = extract_folder_icon(path) else {
+            return None;
+        };
+
+        let bitmap = get_icon_bitmap(icon);
+
+        let _ = DestroyIcon(icon);
+
+        bitmap
+    }
+}
+
+/// Converts HICON to 32-bit ARGB HBITMAP.
+fn get_icon_bitmap(icon: HICON) -> Option<HBITMAP> {
+    let size = 24;
+    unsafe {
         let mut bmi: BITMAPINFO = Default::default();
-
         bmi.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
         bmi.bmiHeader.biWidth = size;
         bmi.bmiHeader.biHeight = -size;
@@ -42,9 +66,7 @@ pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
         bmi.bmiHeader.biCompression = BI_RGB.0;
 
         let hdc_screen = GetDC(None);
-
         if hdc_screen.is_invalid() {
-            let _ = DestroyIcon(h_icon);
             return None;
         }
 
@@ -57,7 +79,6 @@ pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
         let Some(hbm) = hbm else {
             let _ = DeleteDC(hdc_mem);
             ReleaseDC(None, hdc_screen);
-            let _ = DestroyIcon(h_icon);
             return None;
         };
 
@@ -75,14 +96,12 @@ pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
         FillRect(hdc_mem, &rect, brush);
 
         let _ = DeleteObject(HGDIOBJ(brush.0));
-
-        let _ = DrawIconEx(hdc_mem, 0, 0, h_icon, size, size, 0, None, DI_NORMAL);
+        let _ = DrawIconEx(hdc_mem, 0, 0, icon, size, size, 0, None, DI_NORMAL);
 
         SelectObject(hdc_mem, old_obj);
 
         let _ = DeleteDC(hdc_mem);
         ReleaseDC(None, hdc_screen);
-        let _ = DestroyIcon(h_icon);
 
         Some(hbm)
     }
@@ -90,7 +109,7 @@ pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
 
 fn extract_explicit_icon(link: &IShellLinkW) -> Option<HICON> {
     unsafe {
-        let mut path = vec![0u16; 32768];
+        let mut path = vec![0u16; MAX_PATH];
         let mut icon_index = 0;
 
         link.GetIconLocation(&mut path, &mut icon_index).unwrap();
@@ -105,16 +124,16 @@ fn extract_explicit_icon(link: &IShellLinkW) -> Option<HICON> {
         );
 
         if count == 0 || h_icon.is_invalid() {
-            None
-        } else {
-            Some(h_icon)
+            return None;
         }
+
+        Some(h_icon)
     }
 }
 
 fn extract_target_icon(link: &IShellLinkW) -> Option<HICON> {
     unsafe {
-        let mut path = vec![0u16; 32768];
+        let mut path = vec![0u16; MAX_PATH];
 
         link.GetPath(&mut path, ptr::null_mut(), SLGP_RAWPATH.0 as u32)
             .unwrap();
@@ -130,9 +149,29 @@ fn extract_target_icon(link: &IShellLinkW) -> Option<HICON> {
         );
 
         if result == 0 || sfi.hIcon.is_invalid() {
-            None
-        } else {
-            Some(sfi.hIcon)
+            return None;
         }
+
+        Some(sfi.hIcon)
+    }
+}
+
+fn extract_folder_icon(path: &Path) -> Option<HICON> {
+    unsafe {
+        let mut sfi = SHFILEINFOW::default();
+
+        let res = SHGetFileInfoW(
+            &HSTRING::from(path),
+            FILE_ATTRIBUTE_DIRECTORY,
+            Some(&mut sfi),
+            size_of::<SHFILEINFOW>() as u32,
+            SHGFI_ICON | SHGFI_SMALLICON,
+        );
+
+        if res == 0 || sfi.hIcon.is_invalid() {
+            return None;
+        }
+
+        Some(sfi.hIcon)
     }
 }

@@ -1,4 +1,4 @@
-use crate::shortcut::get_shortcut_bitmap;
+use crate::shortcut::{get_folder_bitmap, get_shortcut_bitmap};
 use crate::util::shell_execute;
 use crate::window::send_message;
 use crate::{ID_EDIT_SETTINGS, ID_QUIT};
@@ -140,6 +140,13 @@ fn add_shortcut_items(
             destroy_menu(sub_menu);
             add_menu_item(menu, sub_item_id, &title, false);
             set_menu_item_enabled(menu, sub_item_id, false);
+        }
+
+        if show_icons {
+            if let Some(bitmap) = get_folder_bitmap(&sub_dir) {
+                set_menu_item_icon(menu, sub_item_id, bitmap);
+                data.icon_bitmaps.push(bitmap);
+            }
         }
 
         added_count += 1;
