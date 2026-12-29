@@ -14,3 +14,10 @@ safe_windows = { path = "../safe_windows", features = ["all"] }
 
 [build-dependencies]
 embed-resource = "3.0"
+
+[profile.release]
+opt-level = "z"     # Оптимизация по размеру
+lto = true          # Link Time Optimization
+codegen-units = 1
+strip = true        # Удаление отладочных символов
+panic = "abort"

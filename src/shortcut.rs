@@ -23,9 +23,7 @@ const MAX_PATH: usize = 32768;
 
 pub(crate) fn get_shortcut_bitmap(path: &Path) -> Option<HBITMAP> {
     unsafe {
-        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
-        let persist: IPersistFile = link.cast().unwrap();
-        persist.Load(&HSTRING::from(path), STGM_READ).unwrap();
+        let link = load_shortcut(&path).unwrap();
 
         let Some(icon) = extract_explicit_icon(&link).or(extract_target_icon(&link)) else {
             return None;
@@ -50,6 +48,16 @@ pub(crate) fn get_folder_bitmap(path: &Path) -> Option<HBITMAP> {
         let _ = DestroyIcon(icon);
 
         bitmap
+    }
+}
+
+fn load_shortcut(path: &Path) -> windows::core::Result<IShellLinkW> {
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        let persist: IPersistFile = link.cast()?;
+        persist.Load(&HSTRING::from(path), STGM_READ)?;
+
+        Ok(link)
     }
 }
 

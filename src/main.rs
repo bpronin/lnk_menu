@@ -4,12 +4,11 @@ use crate::settings::TrayClickAction;
 use crate::settings_ui::{get_settings_window_data, set_settings_window_data};
 use crate::util::create_dir_recursively;
 use TrayClickAction::{EditSettings, ExploreFolder, ShowMenu};
-use safe_windows::app::{Application, WM_APP_START, run_app, show_warning};
+use safe_windows::app::{is_light_theme, run_app, show_warning, Application};
 use safe_windows::com::ComGuard;
 use safe_windows::tray::{create_tray_icon, destroy_tray_icon, replace_tray_icon};
 use safe_windows::window::{
-    create_system_font, destroy_window, hide_window, init_common_controls, is_light_theme,
-    set_window_font, shell_execute, show_window,
+    create_system_font, destroy_window, hide_window, set_window_font, shell_execute, show_window,
 };
 use settings::AppSettings;
 use settings_ui::create_settings_window;
@@ -57,8 +56,22 @@ impl Drop for App {
 }
 
 impl Application for App {
-    fn create_main_window(&self, module: HMODULE, class: &str) -> HWND {
-        create_settings_window(module, class)
+    fn get_name(&self) -> &str {
+        "LnkMenu"
+    }
+
+    fn create_main_window(&mut self, module: HMODULE, class: &str) -> HWND {
+        let window = create_settings_window(module, class);
+        create_tray_icon(
+            window,
+            ID_TRAY_ICON,
+            WM_APP_TRAY_ICON,
+            self.icon,
+            "Shortcuts menu",
+        );
+        set_window_font(window, self.font);
+
+        window
     }
 
     fn handle_message(&mut self, window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> bool {
@@ -86,11 +99,6 @@ impl Application for App {
                 }
                 _ => false,
             },
-            WM_APP_START => {
-                self.on_app_start(window);
-
-                true
-            }
             WM_APP_TRAY_ICON => {
                 let event = (lp.0 & 0xFFFF) as u32;
                 if event == WM_RBUTTONUP {
@@ -136,21 +144,6 @@ impl App {
             settings,
             is_light_theme,
         }
-    }
-
-    fn on_app_start(&mut self, window: HWND) {
-        /* enable modern GUI features for Win32 app */
-        init_common_controls();
-        // enable_dark_mode_for_menus();
-
-        create_tray_icon(
-            window,
-            ID_TRAY_ICON,
-            WM_APP_TRAY_ICON,
-            self.icon,
-            "Shortcuts menu",
-        );
-        set_window_font(window, self.font);
     }
 
     fn on_app_destroy(&mut self, window: HWND) {
@@ -235,7 +228,6 @@ impl App {
 }
 
 fn main() {
-    let _com = ComGuard::init();
-    let app = App::new();
-    run_app(app, "LnkMenu");
+    let _com = ComGuard::default();
+    run_app(App::new());
 }
