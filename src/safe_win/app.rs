@@ -1,12 +1,12 @@
-use crate::win_api::window::get_module;
+use crate::safe_win::window::get_module;
 use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetMessageW,
-    GetWindowLongPtrW, MSG, PostQuitMessage, RegisterClassW, SendMessageW, SetWindowLongPtrW,
-    TranslateMessage, WM_APP, WM_DESTROY, WM_NCDESTROY, WNDCLASSW,
+    GetWindowLongPtrW, MB_ICONWARNING, MB_OK, MSG, MessageBoxExW, PostQuitMessage, RegisterClassW,
+    SendMessageW, SetWindowLongPtrW, TranslateMessage, WM_APP, WM_DESTROY, WM_NCDESTROY, WNDCLASSW,
 };
-use windows::core::{HSTRING, PCWSTR};
+use windows::core::{HSTRING, PCWSTR, w};
 
 pub const WM_APP_START: u32 = WM_APP + 1;
 
@@ -83,5 +83,17 @@ extern "system" fn wnd_proc<A: Application>(
             }
         }
         DefWindowProcW(window, msg, wp, lp)
+    }
+}
+
+pub fn show_warning(window: Option<HWND>, text: &str) {
+    unsafe {
+        MessageBoxExW(
+            window,
+            &HSTRING::from(text),
+            w!("Waring"),
+            MB_OK | MB_ICONWARNING,
+            0,
+        );
     }
 }

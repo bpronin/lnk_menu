@@ -7,7 +7,7 @@ use windows::Win32::UI::Controls::{ICC_WIN95_CLASSES, INITCOMMONCONTROLSEX, Init
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow,
-    EnumChildWindows, MB_ICONWARNING, MB_OK, MessageBoxExW, NONCLIENTMETRICSW,
+    EnumChildWindows, NONCLIENTMETRICSW,
     SPI_GETNONCLIENTMETRICS, SW_HIDE, SW_SHOW, SW_SHOWNORMAL,
     SendMessageW, ShowWindow, SystemParametersInfoW, WM_SETFONT, WS_CAPTION, WS_SYSMENU,
 };
@@ -79,19 +79,6 @@ pub fn send_message(
     unsafe {
         let l_result = SendMessageW(control, message, w_param.map(WPARAM), l_param.map(LPARAM));
         l_result.0
-    }
-}
-
-pub fn show_warning(window: HWND, text: &str) -> i32 {
-    unsafe {
-        let result = MessageBoxExW(
-            Some(window),
-            &HSTRING::from(text),
-            w!("Waring"),
-            MB_OK | MB_ICONWARNING,
-            0,
-        );
-        result.0
     }
 }
 

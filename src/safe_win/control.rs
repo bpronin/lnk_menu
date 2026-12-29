@@ -2,7 +2,7 @@ use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Controls::{VSCLASS_BUTTON, VSCLASS_COMBOBOX, VSCLASS_EDIT, VSCLASS_STATIC};
 use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, GetDlgItem, GetWindowTextLengthW, GetWindowTextW, SetWindowTextW, BM_GETCHECK, BM_SETCHECK, BS_AUTOCHECKBOX, CBS_DROPDOWNLIST, CB_ADDSTRING, CB_GETCURSEL, CB_RESETCONTENT, CB_SETCURSEL, ES_AUTOHSCROLL, ES_MULTILINE, HMENU, WINDOW_STYLE, WS_BORDER, WS_CHILD, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL};
-use crate::win_api::window::send_message;
+use crate::safe_win::window::send_message;
 
 pub fn get_control(parent: HWND, id: usize) -> HWND {
     unsafe { GetDlgItem(Some(parent), id as i32).unwrap() }

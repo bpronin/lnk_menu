@@ -1,11 +1,11 @@
 use crate::settings::{AppSettings, TrayClickAction};
-use crate::win_api::control::{
+use crate::safe_win::control::{
     create_button, create_checkbox, create_combobox, create_label, create_textedit,
     get_checkbox_checked, get_combobox_selection, get_control, get_text, set_checkbox_checked,
     set_combobox_items, set_combobox_selection, set_text,
 };
-use crate::win_api::layout::{center_window, layout_children, place, resize_window_client};
-use crate::win_api::window::{create_window, get_system_metrics};
+use crate::safe_win::layout::{center_window, layout, place, resize_window_client};
+use crate::safe_win::window::{create_window, get_system_metrics};
 use crate::{
     ID_ACTION_TITLE, ID_CANCEL_EDIT_SETTINGS, ID_PATHS_TITLE, ID_SAVE_SETTINGS,
     ID_SHORTCUT_FOLDERS, ID_SHOW_EMPTY_FOLDERS, ID_SHOW_ICONS, ID_TRAY_LEFT_CLICK_ACTION,
@@ -31,10 +31,7 @@ pub(crate) fn set_settings_window_data(window: HWND, settings: &AppSettings) {
         .join("\r\n");
     set_text(get_control(window, ID_SHORTCUT_FOLDERS), &paths);
 
-    set_checkbox_checked(
-        get_control(window, ID_SHOW_ICONS),
-        settings.show_icons,
-    );
+    set_checkbox_checked(get_control(window, ID_SHOW_ICONS), settings.show_icons);
 
     set_checkbox_checked(
         get_control(window, ID_SHOW_EMPTY_FOLDERS),
@@ -105,7 +102,7 @@ fn layout_window(window: HWND) {
     let space = 4;
     let mut top = v_border;
 
-    layout_children(10, |bulk| {
+    layout(10, |bulk| {
         place(
             bulk,
             get_control(window, ID_PATHS_TITLE),
@@ -194,5 +191,5 @@ fn layout_window(window: HWND) {
         top += b_height + b_space;
     });
 
-    resize_window_client(window, width + h_border * 2, top).unwrap();
+    resize_window_client(window, width + h_border * 2, top);
 }

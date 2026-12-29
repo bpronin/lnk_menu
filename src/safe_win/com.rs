@@ -6,7 +6,9 @@ pub(crate) struct ComGuard;
 impl ComGuard {
     pub(crate) fn init() -> Self {
         unsafe {
-            CoInitializeEx(None, COINIT_APARTMENTTHREADED).unwrap();
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+                .ok()
+                .expect("COM initialization failed");
         }
         Self {}
     }

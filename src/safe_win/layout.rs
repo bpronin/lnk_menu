@@ -34,7 +34,7 @@ pub fn place<T0: Into<i32>, T1: Into<i32>, T2: Into<i32>, T3: Into<i32>>(
     }
 }
 
-pub fn layout_children<F>(controls_count: usize, layout_action: F)
+pub fn layout<F>(controls_count: usize, layout_action: F)
 where
     F: FnOnce(&mut HDWP),
 {
@@ -92,11 +92,7 @@ pub fn resize_window(window: HWND, width: i32, height: i32) {
     }
 }
 
-pub fn resize_window_client(
-    window: HWND,
-    client_width: i32,
-    client_height: i32,
-) -> windows::core::Result<()> {
+pub fn resize_window_client(window: HWND, client_width: i32, client_height: i32) {
     let mut client_rect = RECT {
         left: 0,
         top: 0,
@@ -112,7 +108,7 @@ pub fn resize_window_client(
         let dpi = GetDpiForWindow(window);
 
         // Расширяем RECT до полных внешних размеров окна (добавляются рамки, заголовок и меню)
-        AdjustWindowRectExForDpi(&mut client_rect, style, has_menu, ex_style, dpi)?;
+        AdjustWindowRectExForDpi(&mut client_rect, style, has_menu, ex_style, dpi).unwrap();
     }
 
     resize_window(
@@ -120,8 +116,6 @@ pub fn resize_window_client(
         client_rect.right - client_rect.left,
         client_rect.bottom - client_rect.top,
     );
-
-    Ok(())
 }
 
 fn monitor(window: HWND) -> MONITORINFO {
