@@ -10,13 +10,7 @@ windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics
     "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_UI_Controls", "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging", "Win32_Storage", "Win32_Storage_FileSystem",
     "Win32_UI_HiDpi"] }
+safe_windows = { path = "../safe_windows", features = ["all"] }
 
 [build-dependencies]
-embed-resource = "3.0.12"
-
-#[profile.release]
-#opt-level = "z"     # Оптимизация по размеру
-#lto = true          # Link Time Optimization
-#codegen-units = 1
-#strip = true        # Удаление отладочных символов
-#panic = "abort"
+embed-resource = "3.0"

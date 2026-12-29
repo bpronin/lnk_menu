@@ -1,14 +1,10 @@
 use crate::shortcut::{get_folder_bitmap, get_shortcut_bitmap};
-use crate::safe_win::menu;
-use crate::safe_win::menu::set_menu_item_enabled;
-use crate::safe_win::window::{send_message, shell_execute};
-use crate::{ID_EDIT_SETTINGS, ID_QUIT};
-use menu::{
-    add_menu_item, add_menu_separator, create_menu, destroy_menu, set_menu_item_icon, show_menu,
-};
+use crate::{shell_execute, ID_EDIT_SETTINGS, ID_QUIT};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use safe_windows::menu::{add_menu_item, add_menu_separator, create_menu, destroy_menu, set_menu_item_enabled, set_menu_item_icon, show_menu};
+use safe_windows::window::send_message;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::HBITMAP;
 use windows::Win32::UI::WindowsAndMessaging::{HMENU, WM_COMMAND};

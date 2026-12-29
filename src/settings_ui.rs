@@ -1,15 +1,15 @@
 use crate::settings::{AppSettings, TrayClickAction};
-use crate::safe_win::control::{
-    create_button, create_checkbox, create_combobox, create_label, create_textedit,
-    get_checkbox_checked, get_combobox_selection, get_control, get_text, set_checkbox_checked,
-    set_combobox_items, set_combobox_selection, set_text,
-};
-use crate::safe_win::layout::{center_window, layout, place, resize_window_client};
-use crate::safe_win::window::{create_window, get_system_metrics};
 use crate::{
     ID_ACTION_TITLE, ID_CANCEL_EDIT_SETTINGS, ID_PATHS_TITLE, ID_SAVE_SETTINGS,
     ID_SHORTCUT_FOLDERS, ID_SHOW_EMPTY_FOLDERS, ID_SHOW_ICONS, ID_TRAY_LEFT_CLICK_ACTION,
 };
+use safe_windows::control::{
+    create_button, create_checkbox, create_combobox, create_label, create_textedit,
+    get_checkbox_checked, get_combobox_selection, get_control, get_text, set_checkbox_checked,
+    set_combobox_items, set_combobox_selection, set_text,
+};
+use safe_windows::layout::{center_window, layout, place, resize_window_client};
+use safe_windows::window::{create_window, get_system_metrics};
 use std::path::PathBuf;
 use windows::Win32::Foundation::{HMODULE, HWND};
 

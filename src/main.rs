@@ -3,19 +3,18 @@
 use crate::settings::TrayClickAction;
 use crate::settings_ui::{get_settings_window_data, set_settings_window_data};
 use crate::util::create_dir_recursively;
-use crate::safe_win::app::{Application, WM_APP_START, run_app};
-use crate::safe_win::tray::{create_tray_icon, destroy_tray_icon, replace_tray_icon};
-use crate::safe_win::window::{
+use TrayClickAction::{EditSettings, ExploreFolder, ShowMenu};
+use safe_windows::app::{Application, WM_APP_START, run_app, show_warning};
+use safe_windows::com::ComGuard;
+use safe_windows::tray::{create_tray_icon, destroy_tray_icon, replace_tray_icon};
+use safe_windows::window::{
     create_system_font, destroy_window, hide_window, init_common_controls, is_light_theme,
     set_window_font, shell_execute, show_window,
 };
-use TrayClickAction::{EditSettings, ExploreFolder, ShowMenu};
 use settings::AppSettings;
 use settings_ui::create_settings_window;
 use shortcuts_menu::{show_explore_roots_menu, show_shortcuts_menu};
 use util::create_hamburger_icon;
-use safe_win::app::show_warning;
-use safe_win::com::ComGuard;
 use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::HFONT;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -28,7 +27,6 @@ mod settings_ui;
 mod shortcut;
 mod shortcuts_menu;
 mod util;
-mod safe_win;
 
 pub(crate) const WM_APP_TRAY_ICON: u32 = WM_APP + 2;
 
@@ -145,7 +143,13 @@ impl App {
         init_common_controls();
         // enable_dark_mode_for_menus();
 
-        create_tray_icon(window, ID_TRAY_ICON, self.icon, "Shortcuts menu");
+        create_tray_icon(
+            window,
+            ID_TRAY_ICON,
+            WM_APP_TRAY_ICON,
+            self.icon,
+            "Shortcuts menu",
+        );
         set_window_font(window, self.font);
     }
 
