@@ -4,7 +4,7 @@ use crate::settings::TrayClickAction;
 use crate::settings_ui::{get_settings_window_data, set_settings_window_data};
 use crate::util::create_dir_recursively;
 use TrayClickAction::{EditSettings, ExploreFolder, ShowMenu};
-use safe_windows::app::{is_light_theme, run_app, show_warning, Application};
+use safe_windows::app::{Application, is_light_theme, run_app, show_warning};
 use safe_windows::com::ComGuard;
 use safe_windows::tray::{create_tray_icon, destroy_tray_icon, replace_tray_icon};
 use safe_windows::window::{

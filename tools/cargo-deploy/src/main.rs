@@ -1,7 +1,12 @@
+extern crate core;
+
+use colored::Colorize;
+use core::fmt;
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
-use std::{fs, thread};
+use std::{fs, io, thread};
 use sysinfo::{ProcessesToUpdate, System};
 
 const DESTINATION: &str = r"C:\opt\lnkmenu";
@@ -27,13 +32,19 @@ fn main() {
     let destination_dir = PathBuf::from(DESTINATION);
 
     build(&workspace).unwrap();
-    let want_restart = stop_process(&binary).unwrap();
+    let mut want_restart = stop_process(&binary).unwrap();
     deploy(&source_dir, &destination_dir, &binary);
+
+    if !want_restart {
+        let prompt = format!("Run `{binary}` process (y/n)? ").bright_blue();
+        want_restart = read_input(prompt).eq_ignore_ascii_case("y");
+    }
+
     if want_restart {
         launch(&destination_dir, &binary);
     }
 
-    println!("\x1b[92mFinished\x1b[0m `deploy`");
+    println!("{} `deploy`", "Finished".bright_green());
 }
 
 fn build(workspace: &PathBuf) -> Result<(), Box<dyn std::error::Error>> {
@@ -123,4 +134,14 @@ fn launch(destination_dir: &PathBuf, binary: &str) {
         .current_dir(&executable.parent().unwrap())
         .spawn()
         .expect("Failed to launch application");
+}
+
+fn read_input<T: fmt::Display>(prompt: T) -> String {
+    print!("{prompt}");
+    io::stdout().flush().unwrap();
+
+    let mut input = String::new();
+    io::stdin().read_line(&mut input).unwrap();
+
+    input.trim().to_string()
 }
